@@ -293,6 +293,21 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 - **Combined detector:** weight misconfiguration at s = 0.03: 1.7 s [1.4, 2.2] vs 17.4 s [13.5, 21.4], ×10.1 [7.0, 14.0]; overall mean delay 0.63 s [0.31, 0.94] better.
 - **Not covered:** the ARL sweep (notebook 13).
 
+### 16 – Isolation Forest baseline at the same ARL
+- **Setup:**
+  - IF (200 trees, defaults) trained on fault-free windows of the 11 standardised KPIs: the current window ("point", 11 features) or the last 10 windows ("window", 110 features);
+  - the standardised anomaly score is used with a threshold or with a one-sided CUSUM (k = 0.5);
+  - all variants calibrated to ARL 1000 windows; the notebook 14 sweep and seeds (reference detectors reproduced exactly).
+- **Overall mean delay (35 cells) [95% CI]:**
+  - IF threshold, point 20.1 [19.6, 20.5]; IF threshold, window 21.5;
+  - IF + CUSUM, point 15.0; IF + CUSUM, window 14.9 [14.5, 15.3];
+  - per-KPI CUSUM 12.6; combined (VAR bank) 11.7 [11.4, 12.1].
+  - **The best IF is 3.2 s [2.8, 3.7] behind the combined detector.**
+  - Faults found: 52 / 42 / 66 / 68 / 70 / 73%.
+- **Small slice-local faults:** the combined detector is 16–49× faster than the best IF (e.g. weight misconfiguration at s = 0.1: 0.33 s vs 16.2 s).
+- **Shared capacity faults:** comparable. Gradual capacity degradation at s = 0.25: IF finds 48–54% vs 25% (the CI of the difference only just excludes 0; not at s = 0.5). **This is a lead, not a finding;** it may reflect IF's joint-KPI model.
+- **Caveats:** IF untuned; the only ML family tested.
+
 ---
 
 ## 7. Corrections made along the way (do not repeat the old claims)
@@ -379,7 +394,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 ## 11. What is not done yet (and next steps)
 
 **Not done:**
-- **ML baselines** (Isolation Forest, autoencoders) at the same ARL. sklearn is installed but unused in the detectors.
+- **Further ML baselines** (autoencoders, sequence models) at the same ARL. Isolation Forest is done (notebook 16).
 - **Real or public data**, e.g. the O-RAN `ue.csv` dataset used by Azkaei et al.
 - **A count-based detector** for loss (the URLLC loss burst).
 - **Shared-fault detection,** which needs information that separates capacity from load.
@@ -387,7 +402,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 
 **Next steps, roughly in order of value for a paper:**
 1. **Finite-ARL analysis for practical, non-oracle detectors** (bank with a fixed reference and candidate search).
-2. **ML baselines** at the same ARL.
+2. **Further ML baselines** (autoencoders, sequence models) at the same ARL; Isolation Forest is done (notebook 16).
 3. **Systematic prior-art search** and full-text reading of the closest papers.
 4. **The paper draft** (Dec–Feb).
 5. **Validation beyond simulation:** an emulated or real 5G network (e.g. Open5GS with UERANSIM, or a laboratory testbed).
