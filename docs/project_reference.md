@@ -274,6 +274,25 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 - **Detection is not diagnosis:** right after a fault, several bank candidates score almost equally, so the winning candidate is not a reliable label. The demo names the symptom from the per-slice whitened latencies (Σ regression residual) instead.
 - **The demo now uses this detector.** Default seed 5 is the smallest seed with no false alarm in 60 s; over seeds 0–19 the coupled detector was first in 13/13 clean runs.
 
+### 15 – Bootstrap confidence intervals for the main results
+- **Method:** re-runs notebooks 10–12 and 14 with the same seeds, keeping every run (point estimates reproduce them exactly); 95% percentile bootstrap, 2000 resamples of the runs, paired across detectors.
+- **Default setting, s = 0.1 (Table 1 of the paper):**
+  - VAR bank 18.6× [13.8, 25.1], 20.3× [14.6, 27.0], 24.2× [18.1, 32.0];
+  - Σ bank 3.5× [2.4, 5.5], 4.8× [3.1, 7.6], 18.9× [13.1, 27.7];
+  - AR(p) per-slice 0.8–1.0× (intervals within 0.7–1.0).
+- **Five settings:**
+  - VAR-bank gain 6.4–32.7× in the coupled settings, with the lowest interval bound 3.7×;
+  - instantaneous theory below the whole interval in 11 of 12 coupled cases;
+  - the asymptotic G_DC inside the interval in 7 of 15 cases;
+  - light load: intervals end at or below 14.7 while predictions start at 15.2, so the miss is real.
+- **Finite-ARL rule (30 oracle cases):**
+  - median relative interval width 58%;
+  - the whole interval within ×2 of G_fin in 21 of 30 (G_DC: 14 of 30);
+  - G_fin inside the interval in only 14 of 30, mostly over-predicting.
+  - **So it is an approximate rule, not a precise law.**
+- **Combined detector:** weight misconfiguration at s = 0.03: 1.7 s [1.4, 2.2] vs 17.4 s [13.5, 21.4], ×10.1 [7.0, 14.0]; overall mean delay 0.63 s [0.31, 0.94] better.
+- **Not covered:** the ARL sweep (notebook 13).
+
 ---
 
 ## 7. Corrections made along the way (do not repeat the old claims)
@@ -282,7 +301,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 |---|---|---|
 | Coupling beats Gaussian theory because Σ⁻¹ cancels **heavy-tailed** common-mode noise (also suggested by an external Gemini literature review) | **Refuted** (nb 09) | Low-frequency common-mode cancellation: coherence at frequency zero |
 | "The coupled gain is 1/(1−ρ²)" | Incomplete (nb 02) | Depends on the fault shape: $d^\top S^{-1}d / \max_j d_j^2/S_{jj}$ |
-| "1/(1−R²_DC) predicts the realised gain" (nb 10–11) | **Refined** (nb 12–13) | It is the long-delay limit. At the operating ARL, convert the long-run rates into delays (finite-ARL $G_{\text{fin}}$). |
+| "1/(1−R²_DC) predicts the realised gain" (nb 10–11) | **Refined** (nb 12–13, 15) | It is the long-delay limit. At the operating ARL, convert the long-run rates into delays (finite-ARL $G_{\text{fin}}$). That is an approximate rule (about ×2) that tends to over-predict, not a precise law (nb 15). |
 | nb 11's agreement in the default, high-load and new-mix settings | Partly coincidental (nb 12) | It was helped by the fixed-k per-slice baseline |
 
 ---
