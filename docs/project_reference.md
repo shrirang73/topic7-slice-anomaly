@@ -1,6 +1,6 @@
 # Project reference: quickest detection of QoS violations across 5G network slices
 
-*Self-contained briefing on the project as of 28 Oct 2026. It is written so that a person or another LLM can pick the project up without the conversation that produced it. Every number below comes from a notebook in the repository. Items marked **unverified** or **open** have not been established.*
+*Self-contained briefing on the project as of November 2026. It is written so that a person or another LLM can pick the project up without the conversation that produced it. Every number below comes from a notebook in the repository. Items marked **unverified** or **open** have not been established.*
 
 ---
 
@@ -21,9 +21,7 @@
 
 ## 1. The project at a glance
 
-- **Context:**
-  - 5G hackathon, Topic 7: "Real-Time QoS Deviation & Anomaly Detection Across 5G Network Slices";
-  - Communication Systems course, BITS Goa; team of 3 (Shrirang, Palash, Naveen); showcase in the week of 23 Nov 2026.
+- **Context:** an independent simulation study of real-time QoS deviation and anomaly detection across 5G network slices, started in October 2026 and intended as the basis of a research project.
 - **Constraints:**
   - laptop only, no hardware (no SDR, no testbed), Windows 11, Python;
   - executability matters more than ambition.
@@ -373,7 +371,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 2. **ML baselines** at the same ARL.
 3. **Systematic prior-art search** and full-text reading of the closest papers.
 4. **The paper draft** (Dec–Feb).
-5. **Practical items:** ask the professor whether simulation-only is acceptable; showcase slides.
+5. **Validation beyond simulation:** an emulated or real 5G network (e.g. Open5GS with UERANSIM, or a laboratory testbed).
 
 *Done since the first version of this list:* the VAR bank inside the combined detector and the demo (notebook 14); a public GitHub repository.
 
