@@ -86,8 +86,8 @@ python -m nbconvert --to notebook --execute --inplace notebooks/03_slice_simulat
 ## Layout
 ```
 configs/        simulator scenarios (sim_*.yaml) and fault scenarios (faults.yaml)
-src/slicead/    the package: sim/ (simulator, faults), detectors/ (online detectors, stream models), eval/ (calibration, delays)
-notebooks/      01-13, one experiment each (table above)
+src/slicead/    the package: sim/ (simulator, faults), detectors/ (online detectors, stream models), eval/ (calibration, delays), theory.py (closed-form coupling theory, finite-ARL rule)
+notebooks/      01-19, one experiment each (table above)
 demo/           Streamlit app, calibration script and calibration.json
 tests/          pytest suite
 docs/           project_reference.md

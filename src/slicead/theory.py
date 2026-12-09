@@ -24,6 +24,7 @@ light slice's packets only see slots in which the slice itself is busy (notebook
 slices idle in many slots).
 """
 import numpy as np
+from scipy.optimize import brentq
 
 _Z = np.linspace(-12.0, 12.0, 24001)                  # grid for expectations over a standard normal
 _PHI = np.exp(-_Z**2 / 2) / np.sqrt(2 * np.pi)
@@ -189,3 +190,54 @@ def coupling_gain(cfg, observers=("URLLC", "mMTC"), L=None, within=True, backlog
          / own_noise(by_name[o].traffic.rate_pps * slot_s, cfg.window_slots, h["within"] if within else 0.0)
          for o in observers]
     return dict(zip(observers, gains_from_snr(s))), h
+
+
+# ---------------------------------------------------------------- from information rates to delays
+
+def zero_frequency_gain(d, sigma_lr):
+    """Asymptotic coupling gain for a sustained shift d of streams with long-run covariance sigma_lr:
+    the joint information rate d' S^-1 d over the best single stream's max_j d_j^2 / S_jj."""
+    d = np.asarray(d, float)
+    S = np.asarray(sigma_lr, float)
+    return d @ np.linalg.solve(S, d) / np.max(d**2 / np.diag(S))
+
+
+def siegmund_run_length(drift, h):
+    """Siegmund's approximation to the mean run length of a CUSUM with N(drift, 1) increments started at
+    0 with threshold h: (exp(-2 D b) + 2 D b - 1) / (2 D^2), b = h + 1.166. With drift -mu/2 it is the
+    ARL to false alarm of a CUSUM matched to a shift mu; with +mu/2, its zero-start delay (samples)."""
+    b = h + 1.166
+    if abs(drift) < 1e-12:
+        return b**2
+    with np.errstate(over="ignore"):
+        return (np.expm1(-2 * drift * b) + 2 * drift * b) / (2 * drift**2)
+
+
+def _cusum_u(kl, arl):
+    """u = mu (h + 1.166) of a matched Gaussian CUSUM (mu^2 = 2 kl) with Siegmund ARL `arl`; the ARL
+    equation is expm1(u) - u = arl * kl. Clamped at h = 0 when even h = 0 gives a longer ARL."""
+    c = arl * kl
+    u0 = 1.166 * np.sqrt(2 * kl)
+    if np.expm1(u0) - u0 >= c:
+        return u0
+    return brentq(lambda u: np.expm1(u) - u - c, u0, u0 + 2 * np.log1p(c) + 2)
+
+
+def matched_cusum_threshold(kl, arl):
+    """Threshold h of a matched Gaussian CUSUM with information rate kl per sample whose Siegmund ARL is
+    `arl` (0 for very strong shifts, where even h = 0 gives a longer ARL)."""
+    return _cusum_u(kl, arl) / np.sqrt(2 * kl) - 1.166
+
+
+def matched_cusum_delay(kl, arl):
+    """Siegmund zero-start delay (samples) of a matched Gaussian CUSUM with information rate kl per
+    sample, at the threshold that gives ARL `arl`: (u + exp(-u) - 1) / kl."""
+    u = _cusum_u(kl, arl)
+    return (u + np.expm1(-u)) / kl
+
+
+def finite_arl_gain(kl_single, kl_joint, arl, floor=1.0):
+    """G_fin (notebooks 12-13): the ratio of two matched CUSUMs' predicted delays at the same ARL, each
+    delay floored at `floor` samples (one window in the notebooks; 0 for the bare formula)."""
+    return (max(floor, matched_cusum_delay(kl_single, arl))
+            / max(floor, matched_cusum_delay(kl_joint, arl)))

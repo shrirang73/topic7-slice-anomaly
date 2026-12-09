@@ -145,3 +145,131 @@ def test_flow_balance_gives_the_on_or_backlogged_fraction(buffer):
     p = t_on / (t_on + t_off)
     got = _onoff_queue_busy_fraction(r_on, r_off, c, t_on, t_off, buffer)
     assert got == pytest.approx(p * theory.backlog_factor(c, r_on, r_off, buffer, t_on, p)[0], rel=0.04)
+
+
+# ---------------------------------------------------------------- detection: rates, filtering, delays
+
+_A = np.array([[0.9, 0.05], [0.1, 0.7]])                # a stable VAR(1) with correlated innovations
+_SE = np.array([[1.0, 0.5], [0.5, 1.0]])
+
+
+def _var1_autocov(u):
+    """Cov(x_{t+u}, x_t) of the stationary VAR(1) x_t = _A x_{t-1} + e_t, e_t ~ N(0, _SE)."""
+    from scipy.linalg import solve_discrete_lyapunov
+    G0 = solve_discrete_lyapunov(_A, _SE)
+    return np.linalg.matrix_power(_A, u) @ G0 if u >= 0 else (np.linalg.matrix_power(_A, -u) @ G0).T
+
+
+def _var1_long_run_cov():
+    M = np.eye(2) - _A
+    return np.linalg.solve(M, _SE) @ np.linalg.inv(M).T
+
+
+def test_each_sample_of_a_var_adds_exactly_the_long_run_information():
+    """KL of n samples shifted by d, minus that of n - 1 samples, is d' S_LR^-1 d / 2 for every n > p."""
+    d = np.array([0.3, -0.1])
+
+    def kl(n):
+        G = np.block([[_var1_autocov(s - t) for t in range(n)] for s in range(n)])
+        b = np.tile(d, n)
+        return 0.5 * b @ np.linalg.solve(G, b)
+
+    rate = 0.5 * d @ np.linalg.solve(_var1_long_run_cov(), d)
+    delta = (np.eye(2) - _A) @ d                         # the shift of the VAR innovations
+    assert 0.5 * delta @ np.linalg.solve(_SE, delta) == pytest.approx(rate, rel=1e-12)
+    for n in (2, 3, 10):
+        assert kl(n) - kl(n - 1) == pytest.approx(rate, rel=1e-9)
+
+
+@pytest.mark.parametrize("j", [0, 1])
+def test_a_single_stream_carries_its_long_run_snr(j):
+    """For one stream alone, KL/n tends to d_j^2 / (2 S_LR,jj), and n Var(mean) bounds it from below."""
+    from scipy.linalg import toeplitz
+    rate_j = 0.5 / _var1_long_run_cov()[j, j]            # per unit squared shift
+    prev = np.inf
+    for n in (100, 400, 1600):
+        G = toeplitz([_var1_autocov(u)[j, j] for u in range(n)])
+        one = np.ones(n)
+        per_sample = 0.5 * one @ np.linalg.solve(G, one) / n
+        assert per_sample >= 0.5 / (one @ G @ one / n) * (1 - 1e-12)    # Cauchy-Schwarz lower bound
+        assert per_sample < prev
+        prev = per_sample
+    assert prev / rate_j == pytest.approx(1.0, abs=0.02)
+
+
+def test_filtering_moves_the_shift_and_the_long_run_covariance_together():
+    """y = B(L) x: the shift becomes B(1) d and S_LR becomes B(1) S_LR B(1)', so the rates do not change.
+    Per-slice AR(1) whitening (diagonal B) keeps each stream's rate; VAR whitening (B(L) = I - A L) turns
+    x into its innovations, whose covariance is _SE."""
+    d = np.array([0.3, -0.1])
+    S = _var1_long_run_cov()
+    lags = 600
+    for B1 in (-np.diag([0.8, 0.5]), -_A):              # per-slice AR(1) filter; joint VAR filter
+        Bk = [np.eye(2), B1]
+        gamma_y = lambda u: sum(Bk[k] @ _var1_autocov(u + l - k) @ Bk[l].T for k in (0, 1) for l in (0, 1))
+        S_y = sum(gamma_y(u) for u in range(-lags, lags + 1))
+        B_one = Bk[0] + Bk[1]
+        np.testing.assert_allclose(S_y, B_one @ S @ B_one.T, rtol=1e-9, atol=1e-12)
+        d_y = B_one @ d
+        assert d_y @ np.linalg.solve(S_y, d_y) == pytest.approx(d @ np.linalg.solve(S, d), rel=1e-9)
+        if np.allclose(B1, np.diag(np.diag(B1))):
+            np.testing.assert_allclose(d_y**2 / np.diag(S_y), d**2 / np.diag(S), rtol=1e-9)
+    np.testing.assert_allclose(sum(gamma_y(u) for u in range(-lags, lags + 1)), _SE, atol=1e-9)
+
+
+def test_zero_frequency_gain_two_slice_examples():
+    for rho in (0.6, 0.9):                                 # unit variances, correlation rho
+        S = np.array([[1.0, rho], [rho, 1.0]])
+        shifts = ([1, 0], [1, rho], [1, 1], [1, -rho])
+        expected = (1 / (1 - rho**2), 1.0, 2 / (1 + rho), (1 + 3 * rho**2) / (1 - rho**2))
+        got = [theory.zero_frequency_gain(d, S) for d in shifts]
+        np.testing.assert_allclose(got, expected, rtol=1e-12)
+    assert theory.zero_frequency_gain([1, -0.6], [[1, 0.6], [0.6, 1]]) == pytest.approx(3.25)
+    rng = np.random.default_rng(3)
+    M = rng.standard_normal((4, 4))
+    S = M @ M.T + 0.5 * np.eye(4)
+    for _ in range(200):
+        assert theory.zero_frequency_gain(rng.standard_normal(4), S) >= 1 - 1e-12
+    assert theory.zero_frequency_gain(S[:, 2], S) == pytest.approx(1.0)                # d along S e_j
+    assert theory.zero_frequency_gain(np.eye(4)[1], S) == pytest.approx(S[1, 1] * np.linalg.inv(S)[1, 1])
+
+
+def test_matched_cusum_delay_agrees_with_siegmund_at_the_calibrated_threshold():
+    for kl in (0.005, 0.1, 1.0):
+        for arl in (100, 1000, 10_000):
+            mu, h = np.sqrt(2 * kl), theory.matched_cusum_threshold(kl, arl)
+            assert theory.siegmund_run_length(-mu / 2, h) == pytest.approx(arl, rel=1e-9)
+            assert theory.matched_cusum_delay(kl, arl) == pytest.approx(theory.siegmund_run_length(mu / 2, h))
+    kl, arl = 0.05, 1e9                                    # large ARL: delay ~ (log(arl kl) - 1) / kl
+    assert theory.matched_cusum_delay(kl, arl) * kl == pytest.approx(np.log(arl * kl) - 1, rel=1e-6)
+
+
+def test_finite_arl_gain_lies_below_the_rate_ratio_and_rises_with_the_arl():
+    arls = np.geomspace(50, 1e12, 60)
+    for kl1, kl2 in ((0.005, 0.1), (0.02, 0.5), (0.1, 0.12), (0.3, 3.0)):
+        ok = [a for a in arls if theory.matched_cusum_threshold(kl2, a) > 0]           # h >= 0 for both
+        g = np.array([theory.finite_arl_gain(kl1, kl2, a, floor=0.0) for a in ok])
+        assert np.all(g > 1) and np.all(g < kl2 / kl1)
+        assert np.all(np.diff(g) > 0)
+        assert g[-1] > 0.75 * kl2 / kl1                                             # slow approach to the limit
+        assert np.all(np.diff([theory.finite_arl_gain(kl1, kl2, a) for a in arls]) >= -1e-12)   # with the floor
+
+
+def test_a_head_start_never_lengthens_the_delay():
+    """The CUSUM recursion is non-decreasing in its starting value, path by path, for any increments."""
+    rng = np.random.default_rng(4)
+    runs, steps, h = 500, 400, 8.0
+    noise = np.zeros((runs, steps))
+    for t in range(1, steps):                              # strongly autocorrelated increments
+        noise[:, t] = 0.9 * noise[:, t - 1] + rng.standard_normal(runs)
+    x = 0.05 + 0.5 * noise
+
+    def first_passage(w0):
+        W, T = w0.copy(), np.full(runs, steps)
+        for t in range(steps):
+            W = np.maximum(0.0, W + x[:, t])
+            T = np.where((T == steps) & (W >= h), t, T)
+        return T
+
+    zero = first_passage(np.zeros(runs))
+    assert np.all(first_passage(rng.uniform(0, h, runs)) <= zero)

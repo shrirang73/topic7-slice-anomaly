@@ -88,6 +88,11 @@
   - a step shift $\mu$ appears in the innovations as $A(1)\mu$, with $A(1) = I - \sum_\ell A_\ell$;
   - since $\Sigma_{LR} = A(1)^{-1}\Sigma_e A(1)^{-\top}$, a CUSUM on the innovations has the same long-run rate as the $\Sigma_{LR}$ matched filter, with white increments;
   - per-slice whitening, however rich, cannot change a single stream's long-run rate $\mu_j^2/\Sigma_{LR,jj}$ (invariance under invertible filtering). Only the other slices can remove shared slow noise.
+- **Proved and checked numerically** (`slicead.theory`, `tests/test_theory.py`):
+  - for a Gaussian linear process, a sustained shift $d$ carries $\tfrac12 d^\top\Sigma_{LR}^{-1}d$ of information per window. For a VAR this holds exactly for every window after the first $p$. One stream alone carries $d_j^2/(2\Sigma_{LR,jj})$;
+  - their ratio, $G_{\mathrm{DC}}$, is at least 1, with equality only for a fault that moves the slices the way their shared slow noise does;
+  - with Siegmund's approximation, the finite-ARL gain $G_{\mathrm{fin}}$ lies strictly between 1 and $G_{\mathrm{DC}}$, rises with the ARL, and approaches $G_{\mathrm{DC}}$ only logarithmically: each predicted delay is about $(\log(\mathrm{ARL}\cdot\mathrm{KL}) - 1)/\mathrm{KL}$;
+  - `zero_frequency_gain`, `matched_cusum_delay` and `finite_arl_gain` implement these formulas, and the last reproduces notebook 13's $G_{\mathrm{fin}}$.
 
 ---
 
@@ -410,9 +415,10 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
   src/slicead/sim/        simulator, configs, faults
   src/slicead/detectors/  online detectors (online.py), stream models (preprocess.py)
   src/slicead/eval/       calibration and delay metrics
-  notebooks/          01-13 (Section 6)
+  src/slicead/theory.py   closed-form coupling theory (notebook 19) and the finite-ARL rule
+  notebooks/          01-19 (Section 6)
   demo/               Streamlit app, prepare.py, calibration.json
-  tests/              pytest suite (48 tests)
+  tests/              pytest suite (72 tests)
   report/             figures/ and tables/ written by the notebooks (created on first run; not committed)
   results/            notebook outputs (gitignored)
   ```
