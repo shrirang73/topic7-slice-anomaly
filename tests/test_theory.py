@@ -100,3 +100,48 @@ def test_coupling_gain_drops_with_the_within_window_noise():
     assert h["share_capacity"] + h["share_bursts"] + h["share_white"] == pytest.approx(1.0)
     h_nb = theory.h_statistics(cfg, L=200, backlog=False)
     assert h_nb["backlog"] == pytest.approx(1.0) and h_nb["rel_lrv"] < h["rel_lrv"]
+
+
+# ---------------------------------------------------------------- numerical checks of the propositions
+
+def test_own_noise_with_a_varying_scheduler_state_follows_the_delta_method():
+    """Var(sum N_t^2 h_t / sum N_t) = [(lam+2) H^2 + (4 lam^2 + 6 lam + 1)/lam * m2] / n, to first order."""
+    rng = np.random.default_rng(0)
+    n, lam = 100, 2.5
+    h = 1 + 0.4 * np.sin(np.arange(n) / 7) + 0.3 * rng.standard_normal(n)   # a fixed path, varying in the window
+    H, m2 = h.mean(), h.var()
+    N = rng.poisson(lam, size=(40_000, n))
+    R = (N**2 * h).sum(axis=1) / N.sum(axis=1)
+    pred = ((lam + 2) * H**2 + (4 * lam**2 + 6 * lam + 1) / lam * m2) / n
+    assert R.var() == pytest.approx(pred, rel=0.04)
+    assert R.var() > 1.2 * (lam + 2) * H**2 / n                             # the within-window term matters here
+    assert R.mean() == pytest.approx((1 + lam) * H, rel=0.01)
+
+
+def test_one_factor_gain_formula_matches_the_matrix_inverse():
+    rng = np.random.default_rng(1)
+    k, D, P = rng.uniform(0.5, 3, 4), rng.uniform(0.1, 2, 4), 0.7
+    S = P * np.outer(k, k) + np.diag(D)
+    np.testing.assert_allclose(np.diag(S) * np.diag(np.linalg.inv(S)), theory.gains_from_snr(P * k**2 / D))
+
+
+def _onoff_queue_busy_fraction(r_on, r_off, c, t_on, t_off, buffer, slots=60_000, queues=300, seed=2):
+    """Fraction of slots in which a discrete fluid queue fed by a Markov on-off source works at full rate."""
+    rng = np.random.default_rng(seed)
+    on = rng.random(queues) < t_on / (t_on + t_off)
+    Q = np.zeros(queues)
+    busy = 0
+    for _ in range(slots):
+        on = on ^ (rng.random(queues) < np.where(on, 1 / t_on, 1 / t_off))
+        a = Q + np.where(on, r_on, r_off)
+        busy += np.count_nonzero(a >= c)
+        Q = np.minimum(np.maximum(a - c, 0.0), buffer)
+    return busy / (slots * queues)
+
+
+@pytest.mark.parametrize("buffer", [1e12, 20.0])
+def test_flow_balance_gives_the_on_or_backlogged_fraction(buffer):
+    r_on, r_off, c, t_on, t_off = 1.2, 0.2, 1.0, 50, 75
+    p = t_on / (t_on + t_off)
+    got = _onoff_queue_busy_fraction(r_on, r_off, c, t_on, t_off, buffer)
+    assert got == pytest.approx(p * theory.backlog_factor(c, r_on, r_off, buffer, t_on, p)[0], rel=0.04)
