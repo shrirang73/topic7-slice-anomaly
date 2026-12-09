@@ -337,6 +337,23 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
   - **Q4 direction under traffic changes:** 6/6.
 - **Scope:** slices busy in most slots. At URLLC ×0.25 (idle half the slots) the derivation's key assumption fails.
 
+### 19 – The coupling predicted from the configuration alone
+- **Model** (`src/slicead/theory.py`, tests in `tests/test_theory.py`):
+  - **light slices:** busy with probability $1-e^{-\lambda}$, independently in each slot;
+  - **eMBB:** busy while ON or backlogged, otherwise only when a packet arrives. By flow balance, its ON-or-backlogged fraction is $p_{\text{on}}k(c)$, with $k(c) = 1 + \frac{r_{\text{on}}-c}{c-r_{\text{off}}}(1-e^{-B/((r_{\text{on}}-c)T_{\text{on}})})$ for $c < r_{\text{on}}$ ($c$: the capacity the light slices leave);
+  - **capacity:** a Gaussian AR(1) process, expanded in Hermite polynomials, so H's mean, variance and long-run variance are closed-form sums;
+  - **own noise:** notebook 18's formula plus $\frac{4\lambda^2+6\lambda+1}{n\lambda(1+\lambda)^2}\varepsilon$, the within-window variation of $W/C$.
+- **Development** (notebook 18's settings, 17 in scope; not a test):
+  - long-run variance of H 0.98–1.14, own noise 0.97–1.02, gain from the configuration 0.92–1.14 (median 1.01);
+  - without the backlog term the gain is 0.77–0.98 (median 0.89); without the within-window term, 1.11–1.36 (median 1.22);
+  - the one-factor step alone (measured H and noise) gives 0.89–1.09.
+- **Pre-registered test on 8 new settings:** spread σ 0.05 and 0.15, capacity 90 and 120 Mbit/s, eMBB OFF rate ×2, ON/OFF 100/400 ms, weights 0.6/0.25/0.15, 200-slot windows. Predictions were saved before any of them was simulated.
+  - **R1 (H):** mean 0.999–1.002, variance 1.02–1.16, long-run variance 0.97–1.09. Holds.
+  - **R2 (own noise within ±10%):** 0.95–1.02. Holds.
+  - **R3 (gain within ±20%):** 0.89–1.16. Holds. σ 0.05: 12.7 predicted against 12.5 measured; σ 0.15: 61.8 against 60.3.
+  - **R4 (changes from the default):** holds. Two sizes are off: ON/OFF 100/400 (−18% predicted, −6% measured; the error is in the one-factor step) and 90 Mbit/s (+3% predicted, −9% measured; the quasi-static backlog term).
+- **Scope:** one ON/OFF heavy slice; light slices busy in most slots; Gaussian AR(1) capacity; simulation only.
+
 ---
 
 ## 7. Corrections made along the way (do not repeat the old claims)
