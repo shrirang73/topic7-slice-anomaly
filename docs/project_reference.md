@@ -322,6 +322,21 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
   - Log-log slope of gain − 1 vs m (both): 0.87–0.89.
 - **Next:** derive $g_j$ from a fluid GPS model; test on independent data.
 
+### 18 – The coupling from first principles: a fluid model of the scheduler
+- **Derivation:**
+  - **Rate:** in a slot, a busy slice gets $w_j C/W$ ($W$ = total weight of the busy slices).
+  - **Delay:** a lightly loaded slice clears each slot's arrivals within the slot, so its window latency is $\ell_j \approx \kappa_j H$, with $\kappa_j = L_j(1+\lambda_j)/(2w_j)$ and $H$ = window mean of $W/C$ (`SimResult.gps_factor`, added for this).
+  - **Own noise:** $E[(\kappa_j H)^2](\lambda_j+2)/(n(1+\lambda_j)^2)$.
+  - **Gain:** from notebook 17's one-factor formula; one-line form $\approx 1 + n(1+\lambda_U)^2/(\lambda_U+2)\cdot\mathrm{LRV}(H)/E[H]^2$.
+  - **Tests:** the two-slice GPS delay formula is checked in `tests/test_sim.py`.
+- **Default setting:** slopes / derived κ 1.007 (URLLC), 1.000 (mMTC); predicted gain 31.7 vs 29.4 measured, nothing fitted.
+- **19 settings** (time-scale sweeps of nb 17; URLLC traffic ×0.25–4; mMTC ×0.25–0.5), pre-registered:
+  - **Q1 slope within ±5%:** mMTC 19/19, URLLC 18/19 (fails at URLLC ×0.25: 1.07).
+  - **Q2 noise within ±30%:** mMTC 19/19, URLLC 17/19 (fails at ×0.25, ×0.5).
+  - **Q3 gain within ±30%, nothing fitted:** 18/19; ratio 1.05–1.27 elsewhere (systematically high because the noise formula is 13–20% low).
+  - **Q4 direction under traffic changes:** 6/6.
+- **Scope:** slices busy in most slots. At URLLC ×0.25 (idle half the slots) the derivation's key assumption fails.
+
 ---
 
 ## 7. Corrections made along the way (do not repeat the old claims)

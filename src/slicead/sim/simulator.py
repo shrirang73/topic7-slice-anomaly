@@ -59,6 +59,10 @@ class SimResult:
     window_s: float
     kpi_names: tuple = KPI_NAMES
     fault_start_s: float | None = None     # change time (earliest fault), or None without faults
+    # (n_runs, n_windows): mean over the window's slots of (total weight of the busy slices) / (capacity
+    # in bits per slot). A busy slice j is served at w_j / gps_factor bits per slot, so a lightly loaded
+    # slice's delay is proportional to this common factor (notebook 18).
+    gps_factor: np.ndarray | None = None
 
     @property
     def time_s(self):
@@ -162,6 +166,7 @@ class _Model:
             cap = cap * mult["capacity"][:, None]
 
         offered, admitted, served, rate = (np.empty((B, R, S)) for _ in range(4))
+        w_busy = np.empty((B, R))
         on, Q = self.on, self.Q
         for t in range(B):
             w_t = self.weights if weights is None else weights[t]
@@ -172,6 +177,7 @@ class _Model:
             Q = Q + adm
             srv = waterfill(Q, w_t, cap[t])
             wa = w_t * (Q > _EPS)
+            w_busy[t] = wa.sum(axis=1)
             gps_rate = cap[t][:, None] * wa / np.maximum(wa.sum(axis=1, keepdims=True), _EPS)
             rate[t] = np.maximum(gps_rate, srv)
             Q = np.maximum(Q - srv, 0.0)
@@ -185,7 +191,7 @@ class _Model:
             p_loss = np.minimum(self.radio_loss * mult["radio_loss"][:, None, :], 1.0)
         lost = np.minimum(rng.binomial(n_tx, p_loss) * self.pkt, served)
         self.slot += B
-        out.update(offered=offered, admitted=admitted, served=served, rate=rate, lost=lost, cap=cap)
+        out.update(offered=offered, admitted=admitted, served=served, rate=rate, lost=lost, cap=cap, w_busy=w_busy)
         return out
 
 
@@ -240,7 +246,9 @@ def _window_kpis(cur, delay_slots, cfg: SimConfig):
     # cell-level resource utilisation, the analogue of a RAN's PRB utilisation: transmitted bits (lost
     # ones included, they used the resource) over the bits the server could have sent in the window
     utilisation = served.sum(axis=(1, 3)) / win(cur["cap"]).sum(axis=1)
-    return (kpis.transpose(1, 0, 2, 3), offered_mbps.transpose(1, 0, 2), capacity_mbps.T, utilisation.T)
+    gps_factor = (win(cur["w_busy"]) / win(cur["cap"])).mean(axis=1)
+    return (kpis.transpose(1, 0, 2, 3), offered_mbps.transpose(1, 0, 2), capacity_mbps.T, utilisation.T,
+            gps_factor.T)
 
 
 def simulate(cfg: SimConfig, n_windows: int, n_runs: int = 1, seed: int = 0, block_windows: int = 50,
@@ -263,9 +271,9 @@ def simulate(cfg: SimConfig, n_windows: int, n_runs: int = 1, seed: int = 0, blo
         if prev is not None:
             parts.append(_window_kpis(prev, _delays_slots(prev, blk), cfg))
         prev = blk
-    kpis, offered, cap, util = (np.concatenate([p[i] for p in parts], axis=1) for i in range(4))
+    kpis, offered, cap, util, gps = (np.concatenate([p[i] for p in parts], axis=1) for i in range(5))
     keep = slice(warm, warm + n_windows)
     return SimResult(kpis=kpis[:, keep], offered_mbps=offered[:, keep], capacity_mbps=cap[:, keep],
                      utilisation=util[:, keep],
                      slice_names=[s.name for s in cfg.slices], window_s=cfg.window_s,
-                     fault_start_s=min((f.start_s for f in faults), default=None))
+                     fault_start_s=min((f.start_s for f in faults), default=None), gps_factor=gps[:, keep])

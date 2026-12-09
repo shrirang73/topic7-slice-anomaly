@@ -58,6 +58,27 @@ def test_light_load_latency_matches_theory():
     assert np.nanmean(res.kpi("loss_pct")) == 0.0
 
 
+def test_light_slice_next_to_a_busy_one_follows_the_gps_formula():
+    # A light Poisson slice (weight w) shares the server with an always-backlogged slice. In every slot
+    # where the light slice has arrivals both are busy, so it is served at w C / (w + w_heavy) = w C and
+    # its bit-weighted mean delay is L (1 + lam) / (2 w C) slots (notebook 18's kappa / C).
+    lam, L, w, C = 5.0, 1000, 0.3, 1e5
+    cfg = make_cfg([poisson_slice("light", w, lam * 1000, packet_bits=L),
+                    poisson_slice("heavy", 1 - w, 200_000, packet_bits=L, buffer_ms=50.0)])
+    res = simulate(cfg, n_windows=2000, n_runs=2, seed=2)
+    theory_ms = L * (1 + lam) / (2 * w * C)
+    assert np.nanmean(res.kpi("latency_ms")[:, :, 0]) == pytest.approx(theory_ms, rel=0.02)
+    # gps_factor: both slices busy except in slots without light arrivals (probability exp(-lam))
+    expected_gps = ((1 - np.exp(-lam)) * 1.0 + np.exp(-lam) * (1 - w)) / C
+    assert np.mean(res.gps_factor) == pytest.approx(expected_gps, rel=1e-3)
+
+
+def test_gps_factor_with_every_slice_saturated():
+    cfg = make_cfg([poisson_slice("a", 0.6, 300_000, buffer_ms=20.0), poisson_slice("b", 0.4, 300_000, buffer_ms=20.0)])
+    res = simulate(cfg, n_windows=50, n_runs=2, seed=3)
+    np.testing.assert_allclose(res.gps_factor, 1.0 / 1e5, rtol=1e-9)
+
+
 def test_saturated_slices_share_by_weight():
     cfg = make_cfg([poisson_slice("a", 0.7, 200_000, buffer_ms=20.0),
                     poisson_slice("b", 0.3, 200_000, buffer_ms=20.0)])
