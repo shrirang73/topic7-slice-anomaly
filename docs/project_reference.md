@@ -308,6 +308,20 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 - **Shared capacity faults:** comparable. Gradual capacity degradation at s = 0.25: IF finds 48–54% vs 25% (the CI of the difference only just excludes 0; not at s = 0.5). **This is a lead, not a finding;** it may reflect IF's joint-KPI model.
 - **Caveats:** IF untuned; the only ML family tested.
 
+### 17 – Where the coherence comes from: a factor model and a pre-registered time-scale sweep
+- **Model:** latency $x_j = g_j(f) + \varepsilon_j$.
+  - $f$: the observable slow factors (eMBB offered load, capacity, utilisation; 9 nonlinear features);
+  - $\varepsilon_j$: approximately independent per-slice noise.
+  - **One-factor formula:** $1/(1-R^2_{j,DC}) = (1+s_j)(1+S-s_j)/(1+S)$, with $s_k = P b_k^2/D_k$ and $P$ ≈ Var × 2τ for a slow factor. So the gain grows roughly linearly with the time-scale of the shared noise.
+- **Default setting:** $R^2$ 81% (URLLC), 95% (mMTC); residual long-run correlation 0.20; factor-model gain 24.8 / 25.9 vs 29.4 / 30.9 measured (200 Bartlett lags).
+- **Sweep:** eMBB burst durations and/or capacity correlation time × m, m = 0.25–4.
+  - **P1** (gain rises with m): holds for both and capacity; **fails** for bursts alone (26.6 → 26.1 → 29.4 → 32.1 → 42.5; capacity drift dominates).
+  - **P2** (instantaneous gain within ×1.5): **fails**; it *falls* ×2.0 while the zero-frequency gain rises ×11 (per-slice whitening absorbs slow common factors).
+  - **P3** (model fitted at m = 1 predicts the others within ±30%): **holds 15/15** (0.84–1.00, over an 11-fold range).
+  - **P4** (matched detection gain rises with m): holds; URLLC surge 4.8 → 22.1, weight misconfiguration 9.2 → 41.0; finite-ARL within ×1.5 in 10/10.
+  - Log-log slope of gain − 1 vs m (both): 0.87–0.89.
+- **Next:** derive $g_j$ from a fluid GPS model; test on independent data.
+
 ---
 
 ## 7. Corrections made along the way (do not repeat the old claims)
