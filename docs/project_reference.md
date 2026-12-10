@@ -92,7 +92,8 @@
   - for a Gaussian linear process, a sustained shift $d$ carries $\tfrac12 d^\top\Sigma_{LR}^{-1}d$ of information per window. For a VAR this holds exactly for every window after the first $p$. One stream alone carries $d_j^2/(2\Sigma_{LR,jj})$;
   - their ratio, $G_{\mathrm{DC}}$, is at least 1, with equality only for a fault that moves the slices the way their shared slow noise does;
   - with Siegmund's approximation, the finite-ARL gain $G_{\mathrm{fin}}$ lies strictly between 1 and $G_{\mathrm{DC}}$, rises with the ARL, and approaches $G_{\mathrm{DC}}$ only logarithmically: each predicted delay is about $(\log(\mathrm{ARL}\cdot\mathrm{KL}) - 1)/\mathrm{KL}$;
-  - `zero_frequency_gain`, `matched_cusum_delay` and `finite_arl_gain` implement these formulas, and the last reproduces notebook 13's $G_{\mathrm{fin}}$.
+  - `zero_frequency_gain`, `matched_cusum_delay` and `finite_arl_gain` implement these formulas, and the last reproduces notebook 13's $G_{\mathrm{fin}}$;
+  - a detector that sees only a fixed linear map $Bx$ of the KPIs (for PCA's residual, $B = V^\top$ with $V$ the residual axes) has rate $\tfrac12 (Bd)^\top(B\Sigma_{LR}B^\top)^{-1}Bd = \cos^2\theta$ times the joint rate, never more (`projected_rate`). This bounds rates, i.e. long delays; notebook 20 shows that it does not order detectors when delays are a few windows.
 
 ---
 
@@ -147,7 +148,7 @@
 - **No point-adjusted scoring**, which is known to inflate results (Kim et al., AAAI 2022).
 - **Fixed seeds and common random numbers** across detectors; 32 or 64 runs per case.
 - **Theory checks** on i.i.d. Gaussian data before trusting simulator results.
-- **Pre-registration** where possible: notebook 13's predictions were written before the run.
+- **Pre-registration** where possible: the predictions of notebooks 13, 17, 19, 20 and 21 were written before the runs that test them.
 
 ---
 
@@ -156,6 +157,7 @@
 | detector | what it is |
 |---|---|
 | `Shewhart` | alarm if any $\lvert z\rvert$ exceeds a threshold |
+| `Threshold` | one-sided static threshold on the current value (used for Lakhina's test on the SPE) |
 | `EWMA` | exponentially weighted moving average, λ = 0.2 |
 | `CUSUM` | two-sided per-stream CUSUM, $k = 0.5$ |
 | `CUSUMBank` | bank of coupled CUSUMs, one per candidate direction $d$, increment $z^\top S^{-1}d/\lVert d\rVert - k$ (Healy 1987; Pignatiello & Runger 1990). With $S = \Sigma$ it is the instantaneous bank; with $S = \Sigma_{LR}$ the zero-frequency bank; on VAR innovations with directions $A(1)d$ the VAR bank. `k` is configurable, and `CUSUMBank.matched(shift, Sigma)` gives a CUSUM matched to a known shift. |
@@ -165,6 +167,7 @@
 | `StreamModel` | per-stream mean, sd, AR(1) fit; `standardize`, `whiten` |
 | `VARModel` | per-stream AR(p) (`diagonal=True`) or joint VAR(p), order by BIC; `whiten`, `dc_gain` (= A(1)), `residual_directions` |
 | `long_run_cov` | Bartlett estimate of $\Sigma_{LR}$ |
+| `PCASubspace` | PCA subspace method (Lakhina et al. 2004, as commonly described): fit on standardised fault-free data, $r$ fixed or the fewest axes explaining a variance share (default 90%), standardised squared prediction error (SPE) of the residual |
 
 Evaluation helpers (`src/slicead/eval/metrics.py`): `arl_with_restarts`, `calibrate_threshold`, `calibrate_per_stream`, `calibrate_bank`, `calibrate_union`, `first_alarms`, `summarize_delays`.
 
@@ -359,6 +362,41 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
   - **R4 (changes from the default):** holds. Two sizes are off: ON/OFF 100/400 (−18% predicted, −6% measured; the error is in the one-factor step) and 90 Mbit/s (+3% predicted, −9% measured; the quasi-static backlog term).
 - **Scope:** one ON/OFF heavy slice; light slices busy in most slots; Gaussian AR(1) capacity; simulation only.
 
+### 20 – PCA subspace baseline at the same ARL (pre-registered)
+- **Method** (`PCASubspace`, `Threshold`): the PCA subspace method of Lakhina, Crovella and Diot (SIGCOMM 2004), implemented as commonly described; the paper is not yet read in full.
+  - PCA is fitted on standardised fault-free data. The first $r$ axes (the fewest explaining 90% of the variance) span the normal subspace; the squared prediction error (SPE) is the squared length of the residual.
+  - Two variants: Lakhina's test (a threshold on the SPE, no memory) and a one-sided CUSUM on the standardised SPE ($k = 0.5$).
+  - Both are calibrated by simulation to ARL 1000 windows (100 s), like every other detector.
+- **Pre-registration:** 12 predictions in `results/20_pca_subspace/preregistered.csv`, written after fitting PCA on fault-free data but before any fault data went through it. **9 of 12 hold.**
+- **Part A, three latencies in notebook 11's five settings** (reference detectors reproduce notebook 11 exactly):
+  - **PCA finds the coupling mechanism on its own.** Where the slices share slow noise, the residual ($r = 2$) is close to the mMTC − URLLC latency difference, which cancels the shared slow noise.
+  - PCA + CUSUM is faster than per-slice CUSUM in 12 of 12 coupled test cases, by a median 18.4× (VAR bank: 18.9×; Lakhina's test: 6.1×).
+  - **Failed prediction (A2, high confidence):** PCA beat the VAR bank in 5 of 12 coupled cases. These are exactly the $r = 2$ cases where the fault's per-window SNR² in the residual is at least 8.3 (at most 3.5 where PCA lost), and the delays are a few windows. The share of the long-run information that the residual keeps (0.58–0.92) does not separate the two groups (post hoc). Notebook 21 explains the failure: the bank's search and fixed reference, not its innovations.
+  - **The 90% rule chose badly in light load** ($r = 1$): $r = 2$ would have been faster in all three cases. With $r = 0$ (the whole squared length) PCA is slower than per-slice CUSUM in all 12 coupled cases.
+  - Control (no shared noise): both variants are slower than per-slice CUSUM.
+- **Part B, 11 KPIs, all 7 faults, notebook 16's sweep** (reference detectors reproduce notebook 16 run by run):
+  - **Overall mean delay [95% CI]:** PCA + CUSUM 15.7 [15.2, 16.1], PCA test 16.3 [15.8, 16.8]; combined (VAR bank) 11.7, per-KPI CUSUM 12.6, IF + CUSUM (window) 14.9. The combined detector is 4.0 s [3.5, 4.5] faster than the better PCA variant.
+  - **Why PCA loses:** the rule keeps $r = 7$ of 11 axes, which include the throughput directions. Only 4.3% (URLLC) and 3.3% (mMTC) of a throughput shift is left in the residual. So PCA misses the start of traffic surges: it is 11.5 s [10.7, 12.3] slower than per-KPI CUSUM on the URLLC surge and mMTC storm.
+  - **No choice of $r$ rescues it:** the best $r$ over all cells (picked after seeing the faults) gives 14.7 s. On slice-local faults the delay ranges over 6.5–11.9 s with $r$, and the rule's $r = 7$ gives 9.9 s.
+  - **Other failed predictions:** PCA + CUSUM is level with per-KPI CUSUM on the weight misconfiguration (+0.30 s [−0.44, +1.06]; B3). It is 0.78 s [0.28, 1.27] slower than Isolation Forest overall (B5).
+  - **Weak holds:** two predictions hold only weakly. On capacity faults the difference (+0.18 s) has an interval that includes zero. B6's best $r$ comes from a nearly flat curve.
+  - **Lead, not tested further:** on large eMBB surges ($s \ge 0.5$) PCA is the fastest detector.
+- **Caveats:** one implementation from the standard description; a fixed variance rule for $r$; simulation only.
+
+### 21 – Why PCA beat the VAR bank on large faults (pre-registered)
+- **Question:** in notebook 20, PCA beat the VAR bank in 5 of 12 coupled test cases, against a high-confidence prediction (A2). Notebook 20 suggested, without testing, that the VAR's innovations keep only part of a level shift.
+- **Design:** the same runs as notebooks 11 and 20 (the VAR bank and PCA reproduce notebook 20's delays exactly). Two *oracle* VAR CUSUMs know the fault's measured shift $d$ and are calibrated to the same ARL:
+  - *oracle direction, $k = 0.5$*: one candidate in the direction $A(1)d$, with the bank's reference. This removes the bank's search over 20 directions;
+  - *matched*: the same direction with $k$ = half the fault's size. This also removes the fixed-reference cost.
+- **Pre-registration:** 5 predictions in `results/21_large_faults/preregistered.csv`, written after fault-free VAR fits only. **5 of 5 hold.**
+- **Results:**
+  - **The innovations reading is wrong.** In the five cases the bank's statistic in the fault's first window is 0.91–1.07 times its sustained value: no spike that fades. These faults move the fast URLLC–mMTC difference, so $A(1)d \approx d$. Innovations are an invertible transform of the levels, so they cannot lose information about a shift.
+  - **Search cost.** Each of the bank's 20 candidates needs a threshold of about 8.0, against 5.1 for one CUSUM (Siegmund). The oracle-direction CUSUM is faster than the bank in 12 of 12 cases, and the search accounts for a median 79% (49–106%) of the bank's gap to the matched CUSUM.
+  - **Reference cost.** The rest of the gap is the fixed $k = 0.5$, largest for the largest faults (the weight misconfiguration).
+  - **A matched VAR CUSUM beats PCA** + CUSUM in all five cases (by 0.04–0.38 windows), and beats or ties Lakhina's test. Siegmund's formula predicts its delay within a factor 0.90–1.42 in 12 of 12 cases.
+  - **Why PCA does well here:** with three streams and $r = 2$, PCA's residual is one axis that lies close to these faults, so PCA acts like a single detector already pointed at them, with a statistic that grows with the square of the fault's size.
+- **Caveats:** the oracle detectors know the fault and only bound practical detectors; a bank built for large faults (several $k$ per direction, or a likelihood ratio over size) is not tested; simulation only.
+
 ---
 
 ## 7. Corrections made along the way (do not repeat the old claims)
@@ -369,6 +407,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 | "The coupled gain is 1/(1−ρ²)" | Incomplete (nb 02) | Depends on the fault shape: $d^\top S^{-1}d / \max_j d_j^2/S_{jj}$ |
 | "1/(1−R²_DC) predicts the realised gain" (nb 10–11) | **Refined** (nb 12–13, 15) | It is the long-delay limit. At the operating ARL, convert the long-run rates into delays (finite-ARL $G_{\text{fin}}$). That is an approximate rule (about ×2) that tends to over-predict, not a precise law (nb 15). |
 | nb 11's agreement in the default, high-load and new-mix settings | Partly coincidental (nb 12) | It was helped by the fixed-k per-slice baseline |
+| PCA beat the VAR bank on large faults because the VAR's innovations keep only part of the shift (nb 20, untested reading) | **Refuted** (nb 21) | The bank's search over 20 directions and its fixed k = 0.5; a matched VAR CUSUM beats PCA |
 
 ---
 
@@ -384,6 +423,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
   - Quan & Pathirana 2026 (shared resources as a common cause; attack *attribution*);
   - Mai et al. 2024 (inter-slice interference localisation).
   - Neither is about quickest detection.
+- **Network-wide anomaly detection:** the PCA subspace method (Lakhina, Crovella & Diot 2004) also uses correlations across many network measurements, and its sensitivity has been studied (Ringberg et al. 2007). Notebook 20 tests it at the same ARL: it finds the same cancellation of shared slow noise on the latencies, but loses overall.
 - **What we have *not* found in targeted searches** (which cannot prove absence):
   - a slicing paper showing that slice KPIs are only moderately correlated instant by instant but about 95% coherent at low frequency;
   - one showing that the value of coupling for sustained faults follows the zero-frequency information rates at the operating ARL.
@@ -402,7 +442,8 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 - the estimate of the long-delay limit is uncertain (Bartlett vs VAR-implied);
 - the finite-ARL prediction is weakest at very small ARLs;
 - **shared faults (capacity drops) gain nothing from coupling** and remain hard;
-- the URLLC loss burst needs a count model.
+- the URLLC loss burst needs a count model;
+- the shared-noise cancellation is not exclusive to our detectors. The classic PCA subspace method finds it on the latencies too (notebook 20). It loses overall at the same ARL, but it beat the VAR bank on the largest faults.
 
 ---
 
@@ -416,9 +457,9 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
   src/slicead/detectors/  online detectors (online.py), stream models (preprocess.py)
   src/slicead/eval/       calibration and delay metrics
   src/slicead/theory.py   closed-form coupling theory (notebook 19) and the finite-ARL rule
-  notebooks/          01-19 (Section 6)
+  notebooks/          01-21 (Section 6)
   demo/               Streamlit app, prepare.py, calibration.json
-  tests/              pytest suite (72 tests)
+  tests/              pytest suite (76 tests)
   report/             figures/ and tables/ written by the notebooks (created on first run; not committed)
   results/            notebook outputs (gitignored)
   ```
@@ -446,7 +487,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 ## 11. What is not done yet (and next steps)
 
 **Not done:**
-- **Further ML baselines** (autoencoders, sequence models) at the same ARL. Isolation Forest is done (notebook 16).
+- **Further ML baselines** (autoencoders, sequence models) at the same ARL. Isolation Forest (notebook 16) and the PCA subspace method (notebook 20) are done.
 - **Real or public data**, e.g. the O-RAN `ue.csv` dataset used by Azkaei et al.
 - **A count-based detector** for loss (the URLLC loss burst).
 - **Shared-fault detection,** which needs information that separates capacity from load.
@@ -454,7 +495,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 
 **Next steps, roughly in order of value for a paper:**
 1. **Finite-ARL analysis for practical, non-oracle detectors** (bank with a fixed reference and candidate search).
-2. **Further ML baselines** (autoencoders, sequence models) at the same ARL; Isolation Forest is done (notebook 16).
+2. **Further ML baselines** (autoencoders, sequence models) at the same ARL; Isolation Forest (notebook 16) and the PCA subspace method (notebook 20) are done.
 3. **Systematic prior-art search** and full-text reading of the closest papers.
 4. **The paper draft** (Dec–Feb).
 5. **Validation beyond simulation:** an emulated or real 5G network (e.g. Open5GS with UERANSIM, or a laboratory testbed).
@@ -493,6 +534,10 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 - **Slicing (abstracts only):**
   - V. S. Mai, R. La, T. Zhang, B. Hu, *Detection of performance interference among network slices in 5G/6G systems*, arXiv:2412.01584.
   - M. K. Quan, P. N. Pathirana, *Certified causal attribution for real-time attack forensics in 6G network slicing*, arXiv:2605.26679.
+
+- **Network-wide anomaly detection (details from the authors' record and citing sources; full texts not read):**
+  - A. Lakhina, M. Crovella, C. Diot, *Diagnosing network-wide traffic anomalies*, Proc. ACM SIGCOMM 2004, 219–230.
+  - H. Ringberg, A. Soule, J. Rexford, C. Diot, *Sensitivity of PCA for traffic anomaly detection*, Proc. ACM SIGMETRICS 2007 (Perf. Eval. Rev. 35(1)), 109–120.
 
 *Not confirmed (do not cite):* a "Biometrika heavy-tailed factor change detection 2025/2026" paper and "Qiu et al. 2018 Technometrics nonparametric multivariate CUSUM". Both appeared in an AI-generated literature review and could not be found.
 

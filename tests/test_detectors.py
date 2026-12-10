@@ -246,3 +246,44 @@ def test_matched_bank_is_a_cusum_with_reference_half_the_shift():
     d = np.array([1.0, 0.0])
     assert CUSUMBank.matched(d, Sigma).k[0] == pytest.approx(0.5 * np.sqrt(d @ np.linalg.solve(Sigma, d)))
     assert CUSUMBank(candidate_directions(2), Sigma).subset([0, 3]).k == pytest.approx([0.5, 0.5])
+
+
+# ---------------------------------------------------------------- PCA subspace method, one-sided threshold
+
+def test_one_sided_threshold_arl_is_exact_for_iid_normal():
+    from slicead.detectors import Threshold
+    rng = np.random.default_rng(5)
+    h = 2.5
+    Z = rng.standard_normal((100, 4000, 1))
+    assert arl_with_restarts(Threshold(), Z, h) == pytest.approx(1 / norm.sf(h), rel=0.06)
+
+
+def test_pca_subspace_projects_out_the_normal_subspace():
+    from slicead.detectors import PCASubspace
+    rng = np.random.default_rng(6)
+    a = np.array([1.0, 0.8, -0.6, 0.5])                      # loadings of one strong common factor
+    f = 3.0 * rng.standard_normal((20, 5000, 1))
+    Z = f * a + 0.3 * rng.standard_normal((20, 5000, 4))
+    pca = PCASubspace(var_share=0.9).fit(Z)
+    assert pca.r == 1                                         # the factor explains over 90% of the variance
+    assert abs(pca.axes[:, 0] @ a) / np.linalg.norm(a) == pytest.approx(1.0, abs=1e-3)
+    x = pca.center + 2.0 * a                                  # a move along the normal subspace ...
+    assert pca.spe_raw(x[None, None])[0, 0] < 1e-3 * (2.0 * np.linalg.norm(a)) ** 2      # ... is almost invisible
+    y = pca.center + np.array([1.0, 0, 0, 0])
+    v = pca.axes[:, 0]
+    resid = (y - pca.center) - v * (v @ (y - pca.center))
+    assert pca.spe_raw(y[None, None])[0, 0] == pytest.approx(resid @ resid)
+    s = pca.spe(Z)
+    assert s.shape == (20, 5000, 1)
+    assert s.mean() == pytest.approx(0.0, abs=1e-9) and s.std() == pytest.approx(1.0, rel=1e-9)
+
+
+def test_pca_subspace_rank_rule():
+    from slicead.detectors import PCASubspace
+    rng = np.random.default_rng(7)
+    Z = rng.standard_normal((10, 4000, 3)) * np.array([3.0, 1.0, 0.1])     # variances 9, 1, 0.01
+    assert PCASubspace(var_share=0.85).fit(Z).r == 1          # 9 / 10.01 = 0.90 >= 0.85
+    assert PCASubspace(var_share=0.95).fit(Z).r == 2          # 10 / 10.01 = 0.999
+    assert PCASubspace(var_share=1.0).fit(Z).r == 2           # at most m - 1: something is always left
+    full = ((Z - Z.reshape(-1, 3).mean(axis=0)) ** 2).sum(axis=-1)
+    assert PCASubspace(r=0).fit(Z).spe_raw(Z) == pytest.approx(full)

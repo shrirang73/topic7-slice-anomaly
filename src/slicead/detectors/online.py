@@ -32,6 +32,22 @@ class Shewhart:
         pass
 
 
+class Threshold:
+    """One-sided static threshold on the current value: score = max_j z_j. For anomaly scores that are
+    large when something is wrong, such as a squared prediction error."""
+    name = "threshold"
+    scale = None
+
+    def reset(self, n_runs, n_streams):
+        pass
+
+    def update(self, z):
+        return _max_over_streams(z, self.scale)
+
+    def clear(self, runs):
+        pass
+
+
 class EWMA:
     """Exponentially weighted moving average S_n = (1 - lam) S_{n-1} + lam z_n per stream.
 

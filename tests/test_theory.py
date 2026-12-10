@@ -234,6 +234,33 @@ def test_zero_frequency_gain_two_slice_examples():
     assert theory.zero_frequency_gain(np.eye(4)[1], S) == pytest.approx(S[1, 1] * np.linalg.inv(S)[1, 1])
 
 
+def test_a_fixed_linear_map_cannot_raise_the_rate():
+    """Observing only B x keeps 1/2 (Bd)' (B S B')^+ (Bd) <= 1/2 d' S^-1 d. Only B's row space matters, the
+    ratio is the squared cosine of the angle between S^(-1/2) d and S^(1/2) B', and nothing is lost when
+    S^-1 d lies in B's row space. One row e_j' gives the single-stream rate d_j^2 / (2 S_jj)."""
+    from scipy.linalg import sqrtm
+    rng = np.random.default_rng(12)
+    for _ in range(300):
+        m = int(rng.integers(2, 7))
+        k = int(rng.integers(1, m + 1))
+        M = rng.standard_normal((m, m))
+        S = M @ M.T + 0.1 * np.eye(m)
+        d, B = rng.standard_normal(m), rng.standard_normal((k, m))
+        full = 0.5 * d @ np.linalg.solve(S, d)
+        got = theory.projected_rate(d, S, B)
+        assert -1e-12 <= got <= full * (1 + 1e-9)
+        Q, _ = np.linalg.qr(rng.standard_normal((k, k)))
+        assert theory.projected_rate(d, S, Q @ np.diag(rng.uniform(0.5, 2, k)) @ B) == pytest.approx(got, rel=1e-8)
+        Sh = np.real(sqrtm(S))
+        w, Mx = np.linalg.solve(Sh, d), Sh @ B.T
+        assert got / full == pytest.approx(w @ (Mx @ np.linalg.pinv(Mx)) @ w / (w @ w), rel=1e-6)
+        C = np.vstack([np.linalg.solve(S, d), B[: k - 1]])                  # S^-1 d in the row space
+        assert theory.projected_rate(d, S, C) == pytest.approx(full, rel=1e-9)
+    S2, d2 = _var1_long_run_cov(), np.array([0.3, -0.1])
+    for j in (0, 1):
+        assert theory.projected_rate(d2, S2, np.eye(2)[[j]]) == pytest.approx(d2[j] ** 2 / (2 * S2[j, j]), rel=1e-12)
+
+
 def test_matched_cusum_delay_agrees_with_siegmund_at_the_calibrated_threshold():
     for kl in (0.005, 0.1, 1.0):
         for arl in (100, 1000, 10_000):

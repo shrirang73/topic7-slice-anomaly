@@ -136,3 +136,49 @@ class VARModel:
     def residual_directions(self, D):
         """Map shift directions of the standardised streams to their steady-state residual shifts."""
         return (np.atleast_2d(D) @ self.dc_gain.T) / self.sd_e
+
+
+class PCASubspace:
+    """PCA subspace method for network-wide anomaly detection (Lakhina, Crovella and Diot, SIGCOMM 2004),
+    as the method is commonly described; the paper itself is still to be read in full.
+
+    Fitted on fault-free, standardised data Z (n_runs, n_windows, m): the principal axes of its covariance,
+    ordered by variance. The first r axes span the "normal subspace" of correlated normal variation. The
+    squared prediction error SPE_n = |(I - P_r P_r') (z_n - mean)|^2 is what they leave unexplained, and a
+    large SPE flags an anomaly. Unless r is given, it is the smallest number of axes that explain
+    `var_share` of the variance, at most m - 1 so that something is left. The method uses the
+    instantaneous covariance only: it ignores how the streams evolve in time.
+
+    `spe` returns the SPE standardised by its fault-free mean and sd, shape (n_runs, n_windows, 1), ready
+    for a one-sided threshold (Lakhina's test, with the threshold calibrated by simulation instead of the
+    Q-statistic) or a one-sided CUSUM.
+    """
+
+    def __init__(self, r=None, var_share=0.9):
+        self.r_fixed, self.var_share = r, var_share
+
+    def fit(self, Z):
+        F = Z.reshape(-1, Z.shape[2])
+        m = F.shape[1]
+        self.center = F.mean(axis=0)
+        w, V = np.linalg.eigh(np.cov(F - self.center, rowvar=False, bias=True))
+        order = np.argsort(w)[::-1]
+        self.eigvals, self.axes = np.clip(w[order], 0.0, None), V[:, order]
+        self.explained = np.cumsum(self.eigvals) / self.eigvals.sum()
+        if self.r_fixed is None:
+            self.r = min(int(np.searchsorted(self.explained, self.var_share - 1e-12)) + 1, m - 1)
+        else:
+            self.r = int(self.r_fixed)
+        raw = self.spe_raw(Z)
+        self.mu, self.sd = raw.mean(), raw.std()
+        if self.sd == 0:
+            self.sd = 1.0
+        return self
+
+    def spe_raw(self, Z):
+        """Squared prediction error of each window: the squared length of its residual-subspace part."""
+        Y = (Z - self.center) @ self.axes[:, self.r:]
+        return (Y**2).sum(axis=-1)
+
+    def spe(self, Z):
+        return ((self.spe_raw(Z) - self.mu) / self.sd)[..., None]

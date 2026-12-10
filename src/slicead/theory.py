@@ -202,6 +202,20 @@ def zero_frequency_gain(d, sigma_lr):
     return d @ np.linalg.solve(S, d) / np.max(d**2 / np.diag(S))
 
 
+def projected_rate(d, sigma_lr, B):
+    """Information rate per sample of a sustained shift d of streams with long-run covariance sigma_lr, when
+    only the fixed linear map B x (k x m) is observed: 1/2 (Bd)' (B S B')^+ (Bd).
+
+    It is never more than the full rate 1/2 d' S^-1 d, and equal to it exactly when S^-1 d lies in the row
+    space of B. With w = S^(-1/2) d, the ratio is the squared cosine of the angle between w and the subspace
+    spanned by S^(1/2) B'. For the PCA subspace method, B = V' with V the residual axes."""
+    d = np.asarray(d, float)
+    S = np.asarray(sigma_lr, float)
+    B = np.atleast_2d(np.asarray(B, float))
+    bd = B @ d
+    return 0.5 * bd @ np.linalg.pinv(B @ S @ B.T, rcond=1e-12) @ bd
+
+
 def siegmund_run_length(drift, h):
     """Siegmund's approximation to the mean run length of a CUSUM with N(drift, 1) increments started at
     0 with threshold h: (exp(-2 D b) + 2 D b - 1) / (2 D^2), b = h + 1.166. With drift -mu/2 it is the
