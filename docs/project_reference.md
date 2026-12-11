@@ -1,12 +1,12 @@
 # Project reference: quickest detection of QoS violations across 5G network slices
 
-*Self-contained briefing on the project as of November 2026. It is written so that a person or another LLM can pick the project up without the conversation that produced it. Every number below comes from a notebook in the repository. Items marked **unverified** or **open** have not been established.*
+*Self-contained briefing on the project as of December 2026. It is written so that a person or another LLM can pick the project up without the conversation that produced it. Every number below comes from a notebook in the repository. Items marked **unverified** or **open** have not been established.*
 
 ---
 
 ## 0. How to use this document (instructions for an LLM reading it)
 
-- **Treat the numbers here as results from our own simulator**, not as facts about real 5G networks. Everything is simulation-only so far.
+- **Treat the numbers here as results from simulation**, not as facts about real 5G networks. Most come from our own simulator; notebooks 22–24 use independent data (emulated and simulated) and an independent simulator. Nothing comes from a real network yet.
 - **Do not invent papers, results or APIs.** Section 12 lists the references and how far each was checked. If you need something not listed, say so rather than guessing.
 - **The project has corrected itself twice. Use the corrected claims (Sections 7 and 9), not the earlier ones:**
   1. the "heavy-tail cancellation" explanation was refuted;
@@ -40,6 +40,10 @@
   - Instantaneous correlation, the usual way to reason about coupling, underestimates this by about an order of magnitude.
   - The size of the gain is predicted by detection theory: zero-frequency information rates converted into delays at the operating false-alarm rate.
   - A pre-registered experiment confirmed that the gain grows with the false-alarm interval as predicted.
+  - Independent checks (notebooks 22–24) show that this needs a slow driver common to the slices.
+    - With hard partitioning the slices share no slow noise.
+    - With one shared scheduler and users that fade independently, they share little.
+    - Where a work-conserving scheduler passes a busy but unsaturated slice's spare capacity to the others, they share a lot. The long-delay limit of the gain is then 4–5 in an independent simulator, against 15–24 in ours.
 
 ---
 
@@ -148,7 +152,7 @@
 - **No point-adjusted scoring**, which is known to inflate results (Kim et al., AAAI 2022).
 - **Fixed seeds and common random numbers** across detectors; 32 or 64 runs per case.
 - **Theory checks** on i.i.d. Gaussian data before trusting simulator results.
-- **Pre-registration** where possible: the predictions of notebooks 13, 17, 19, 20 and 21 were written before the runs that test them.
+- **Pre-registration** where possible: the predictions of notebooks 13, 17, 19, 20, 21 and 22 were written before the runs that test them.
 
 ---
 
@@ -397,6 +401,100 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
   - **Why PCA does well here:** with three streams and $r = 2$, PCA's residual is one axis that lies close to these faults, so PCA acts like a single detector already pointed at them, with a statistic that grows with the square of the fault's size.
 - **Caveats:** the oracle detectors know the fault and only bound practical detectors; a bank built for large faults (several $k$ per direction, or a likelihood ratio over size) is not tested; simulation only.
 
+### 22 – Do slices in an emulated Open RAN share slow noise? ColO-RAN pilot (pre-registered)
+- **Question:** our coupling results all come from our own simulator. Do the slices of an independently built network share slow noise, the condition under which joint monitoring pays off?
+- **Data:** the public ColO-RAN dataset (Polese et al., IEEE TMC 2022; GPL-3.0), recorded on the Colosseum emulator with software-defined radios running srsRAN. Fetched with a sparse checkout of commit bd86629 into `data/external/coloran` (not committed; README, "External data").
+  - **Network:** 7 base stations, each with 6 static users (2 per slice). eMBB traffic is constant bitrate (4 Mbit/s per user); MTC and URLLC are Poisson (30 and 10 packets/s of 125 B per user).
+  - **Slicing is a fixed PRB mask per slice,** so the slices never share radio resources.
+  - **Metrics:** per-user values every 250 ms, about 8.7 min per run. There is no latency column; the downlink buffer stands in for it.
+  - **Pilot subset:** round-robin scheduling and allocations tr0–tr3 (eMBB 6–24 PRBs, MTC 21–39, URLLC 5), 5 repeat runs each: 140 base-station runs.
+- **Data quality** (per slice only, before the predictions):
+  - 118 runs have 2 users per slice; 113 are usable, giving 24 (allocation, base station) pairs with at least 3 runs.
+  - Users join at different times, and a few drop out and reconnect.
+  - eMBB is overloaded in all four allocations: its queue sits at a buffer cap.
+  - The MTC and URLLC queues are empty in 97–98% and 71–73% of steps.
+  - Analysis window: 2–8 min after the start, which avoids a start-up burst and the wind-down.
+- **Pre-registration:** 4 predictions in `results/22_coloran_pilot/preregistered.csv`, written after the per-slice checks but before any statistic combining slices. **3 of 4 hold.**
+- **Results:**
+  - **No shared slow noise.** For the buffer, rate and CQI of every slice, the median $R^2_{\mathrm{DC}}$ on the other two slices (Bartlett, L = 50 steps; runs pooled per base station) is 0.005–0.030. This is the level of surrogates that combine independent runs (0.006–0.022). So $G_{\mathrm{DC}} \le 1.03$, against about 14–50 for a fault in one slice in the simulator.
+  - **Failed prediction (C4, low confidence):** the channel (CQI) shows no shared slow noise either. With static users and every cell's eMBB slice saturated, inter-cell interference barely changes.
+  - **Post hoc power check:** a shared AR(1) factor planted in the real series is recovered. True $R^2_{\mathrm{DC}}$ 0.14, 0.33 and 0.71 is estimated at 0.135, 0.338 and 0.711 for CQI, and a little high for the spiky buffers.
+- **Meaning:** this is the theory's boundary case. With hard partitioning of radio resources and independent traffic nothing slow is shared, so joint monitoring has nothing to gain. The shared-scheduler mechanism is **not** tested here; notebooks 23 and 24 test it.
+- **Caveats:** one pilot subset (all with an overloaded eMBB slice); the buffer stands in for latency; static users; no faults.
+
+### 23 – Does one congested, shared scheduler make slices share slow noise? Tier-2 test (pre-registered)
+- **Question:** the ColO-RAN slices never share radio resources. On data we did not generate, do slices that share one scheduler share slow noise?
+- **Data:** the public Tier-2 Full dataset (Sebnat et al., Data in Brief 2026; Zenodo, CC-BY-4.0, 10 MB), simulated by another group with ns-3.46 and 5G-LENA. It is unpacked into `data/external/tier2` (not committed; README, "External data"). The notebook checks the 20 files it uses against the dataset's SHA-256 list.
+  - **Network:** one cell. URLLC (4 users), eMBB (6) and mMTC (50) share one bandwidth part and one OFDMA QoS scheduler. URLLC has a guaranteed bit rate and is served first; eMBB and mMTC share one non-GBR class.
+  - **Metrics:** per-slice delay, jitter, delivered rate, loss and SINR every 100 ms; runs of 60 s, 5 seeds per scenario.
+- **Data quality** (per slice only, before the predictions):
+  - A generation bug makes the runs labelled T0L1 copies of T1L1, so there are 27 distinct scenarios, not 36.
+  - Only one scenario queues: vehicular users, NLOS with shadowing. Elsewhere the delay sits at its floor of 3.5 ms.
+  - That scenario has 3 distinct traffic settings: constant bit rate at load 0.7, ON/OFF at 0.7 and ON/OFF at 1.2.
+  - Analysis: t ≥ 5 s (15 runs of 550 windows). Each setting's mean path over its 5 seeds, a time profile shared by all its runs, is removed first.
+- **Pre-registration:** 5 predictions in `results/23_tier2_coherence/preregistered.csv`, written after the per-slice checks but before any statistic combining slices. **1 of 5 holds.**
+- **Results:**
+  - **Little shared slow noise in delay and rate.** The median $R^2_{\mathrm{DC}}$ of the delay on the other two slices (Bartlett, L = 50) is 0.087 (URLLC), 0.045 (eMBB) and 0.131 (mMTC). The noise floor comes from 36 surrogates per slice and metric that combine slices from different seeds. Only mMTC is above them, and only just. So $G_{\mathrm{DC}} \le 1.15$ for delay faults. For the rate, $R^2_{\mathrm{DC}} \le 0.05$.
+  - **More in the loss and jitter of eMBB and mMTC, which share a QoS class:**
+    - loss 0.18 and 0.20 ($G_{\mathrm{DC}} \le 1.25$);
+    - jitter 0.46 ($G_{\mathrm{DC}} \approx 1.85$). The jitter's shared part is mostly fast: the instantaneous $R^2$ is almost as large.
+  - **The prediction that holds:** the channel (SINR) shares little ($R^2_{\mathrm{DC}} \le 0.07$). We had expected the congested scheduler to pass slow noise between the slices, as in our simulator.
+  - **Power check:** a planted shared factor with true $R^2_{\mathrm{DC}}$ 0.20 is estimated at a median of 0.18 for delay.
+  - **Post hoc:**
+    - The results do not change on a log scale or with L = 25–150.
+    - The delay's shared part appears only where eMBB is bursty but not saturated (ON/OFF at load 0.7): 0.21 (eMBB) and 0.26 (mMTC).
+    - With constant bit rate, or with eMBB saturated, it is at most 0.13.
+- **Meaning:** a shared scheduler does not create shared slow noise by itself; it passes on slow changes.
+  - In our simulator, something slow moves every slice at once: a cell-wide capacity drift, and eMBB's bursts passed on by a work-conserving split.
+  - In this cell, each user moves and fades on its own, and a saturated slice takes the same share all the time.
+- **Caveats:** one cell; 15 runs of 55 s; the mean path is estimated from 5 seeds; no faults; constant bit rate is seen at one load only.
+
+### 24 – Which shared schedulers create shared slow noise? A controlled test in Py5cheSim (pre-registered)
+- **Question:** the Tier-2 cell has one scheduler but no slow driver common to the slices. In an independent simulator where we choose the scheduler and the load, when do the slices share slow noise?
+- **Simulator:** Py5cheSim (Pereyra, Inglés, Rattaro and Belzarena, CLEI Electronic Journal 2022; GPL-3.0), a 5G RAN slicing simulator in Python and SimPy. We use commit 1b757ffc, unchanged (README, "External data"). `src/slicead/py5che.py` adds three things from outside:
+  - a work-conserving inter-slice scheduler (water-filling over queued bytes every 1 ms, the sharing rule of our simulator);
+  - per-packet delay logging and per-window KPIs;
+  - common random numbers: a given seed gives the same traffic and channels under every scheduler.
+- **Cell:** one 20 MHz FR1 cell with 106 PRBs.
+  - eMBB: 4 users, 15 kHz subcarriers.
+  - URLLC: 4 users, 60 kHz, 4.2 Mbit/s.
+  - mMTC: 8 users, 15 kHz, 2.3 Mbit/s.
+  - Packet sizes and inter-arrival times are Pareto, and each user's SINR is a random walk.
+- **Design** (`configs/py5che_coherence.yaml`, fixed before any run):
+  - three inter-slice schedulers: RR (Py5cheSim's fixed equal split, i.e. hard partitioning), RRp (its equal split among the slices with queued packets) and WF (ours);
+  - eMBB offered 16, 24 and 32 Mbit/s;
+  - 8 seeds per cell, so 72 runs of 610 s, analysed after 10 s (6000 windows of 100 ms per run).
+- **Data quality** (per slice only, before the predictions):
+  - no failed transport blocks, no unaccounted packets, at most 106 PRBs in use, and the same traffic under every scheduler;
+  - eMBB loses 12/25/37% of its packets under RR, 10/22/34% under RRp and 0.02/5.6/10.4% under WF (at 16/24/32 Mbit/s).
+- **Method:** as in notebook 23.
+  - $R^2_{\mathrm{DC}}$ uses Bartlett's estimator with L = 50, with the 8 runs of a cell pooled as mean-removed segments.
+  - Each cell has 42 surrogates that combine slices from different seeds, and a family-wise noise-floor test.
+  - Two families: a slice's delay on the other slices' delays, and on their delay, PRBs and delivered bytes.
+- **Pre-registration:** 2 controls and 6 predictions in `results/24_py5che_coherence/preregistered.csv`, written after the per-slice checks but before any statistic combining slices, with a SHA-256 hash. **6 of 8 hold.**
+- **Results:**
+  - **The controls hold.** Offered traffic and SINR are at the noise floor, and the PRBs are tied under WF and RRp.
+  - **Fixed split (RR):** the delays share nothing ($R^2_{\mathrm{DC}} \le 0.06$), as in ColO-RAN.
+  - **WF at 16 Mbit/s, eMBB busy but not saturated:** the other slices explain 0.74 of URLLC's and 0.77 of mMTC's slow delay noise, against a surrogate 95th percentile of 0.10. So $G_{\mathrm{DC}}$ = 3.9 and 4.4. The small slices take the PRBs that eMBB leaves over, and these follow eMBB's slowly drifting backlog.
+  - **WF at 24 and 32 Mbit/s:** 0.24–0.32, within the surrogates' range (95th percentiles 0.31–0.39).
+  - **Failed (P2):** under RRp the other slices' PRBs mirror a slice's own allocation. So they explain 0.47–0.66 of mMTC's slow delay noise, while the delays themselves share little (at most 0.11).
+  - **Failed (P6):** the coupling at 16 Mbit/s exceeds the bound of 0.75 we had set. An unsaturated, work-conserving split is itself a slow driver common to the slices.
+  - **Power check:** a planted shared factor with true $R^2_{\mathrm{DC}}$ 0.20 is estimated at medians of 0.24 (RR), 0.23 (RRp) and 0.33 (WF).
+- **Post hoc: a timing artifact in Py5cheSim.**
+  - *Cause:* each user moves new packets to its radio bearer every 0.05 ms (`tUdQueue` in `Cell.py`), and SimPy builds these tick times by repeated floating-point addition. The rounding decides whether a packet that arrives just before a slot boundary makes that slot.
+  - *When:* between 38.6 and 154.2 s of simulated time it does not (also between 2.4 and 9.6 s, and again from about 617 s). That adds about 0.05 ms to every slice's mean delay, the same in every seed.
+  - *Effect:* it raised the noise floor at 24 and 32 Mbit/s and so let P4 pass.
+  - *A missed warning:* the per-slice checks had shown it (URLLC's delay fell between the two halves of each run), but it was not followed up before the predictions.
+- **Post hoc: without the artifact (after 160 s):**
+  - WF at 16 Mbit/s gives 0.79 and 0.80 ($G_{\mathrm{DC}}$ 4.8 and 5.0).
+  - At 24 Mbit/s, eMBB and mMTC share a little (0.23, against 0.03–0.05 for the surrogates), so P4 fails there.
+  - At 32 Mbit/s nothing is shared (at most 0.01).
+  - At 16 Mbit/s, the two small slices track each other (0.79) more closely than eMBB's backlog (0.25–0.29), because the spare PRBs depend on that backlog non-linearly.
+- **Meaning:** a shared scheduler creates shared slow noise where one slice's backlog drifts slowly and its spare capacity goes to the others. It does not where the split is fixed, or where that slice is always saturated.
+  - With notebooks 22 and 23, this brackets the condition: the coupling gain needs a slow driver common to the slices, and an unsaturated, work-conserving split is one.
+  - The long-delay limit here ($G_{\mathrm{DC}}$ 4–5) is smaller than in our simulator (15–24 with the same estimator), which also has a cell-wide capacity drift.
+- **Caveats:** one cell; our own scheduler inside someone else's simulator; random-walk channels and Pareto traffic; no faults yet (a separately pre-registered second stage would test detection). Later Py5cheSim runs should analyse only 154.2–617 s.
+
 ---
 
 ## 7. Corrections made along the way (do not repeat the old claims)
@@ -436,7 +534,12 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 > Under shared-resource slicing, slice KPIs are only moderately correlated at any instant (R² ≈ 0.3–0.8 across settings) but strongly coherent at low frequency (R²_DC ≈ 0.93–0.98), because slices share slow noise from traffic bursts and capacity drift. For sustained faults local to one slice, a CUSUM on jointly whitened (VAR) slices is 6–33× faster than per-slice CUSUM at the same false-alarm rate in every simulated setting with shared slow noise, and gives no gain where there is none. The gain is predicted by the zero-frequency information rates converted into delays at the operating ARL. It grows with the false-alarm interval towards the ratio of rates, as confirmed by a pre-registered ARL sweep. Instantaneous-correlation reasoning underestimates it by about an order of magnitude.
 
 **Caveats:**
-- simulation only, with illustrative parameters;
+- simulation with illustrative parameters. Three independent checks bound where the shared slow noise exists:
+  - emulated Open RAN data with fixed PRB masks: none, so G_DC ≤ 1.03, as the theory predicts (nb 22);
+  - one congested, shared scheduler whose users move and fade independently: little, G_DC ≤ 1.15 for delay (nb 23);
+  - a work-conserving scheduler in an independent simulator: G_DC 4–5 where eMBB is busy but not saturated, at most 1.3 where it is saturated most of the time, and about 1 where it always is or the split is fixed (nb 24).
+
+  So the claim holds only where something slow drives several slices at once;
 - the theory-matching experiments (nb 12–13) use oracle detectors that know the fault;
 - practical detectors also pay for not knowing the fault (fixed k, candidate search);
 - the estimate of the long-delay limit is uncertain (Bartlett vs VAR-implied);
@@ -452,14 +555,17 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 - **Repository:** this repository. The project's LaTeX write-up (`report/main.tex`) and its working notes are kept private and are not part of it.
 - **Layout:**
   ```
-  configs/            sim_default.yaml, sim_{high_load,new_mix,light_load,control}.yaml, faults.yaml
+  configs/            sim_default.yaml, sim_{high_load,new_mix,light_load,control}.yaml, faults.yaml,
+                      py5che_coherence.yaml (notebook 24's runs)
   src/slicead/sim/        simulator, configs, faults
   src/slicead/detectors/  online detectors (online.py), stream models (preprocess.py)
   src/slicead/eval/       calibration and delay metrics
   src/slicead/theory.py   closed-form coupling theory (notebook 19) and the finite-ARL rule
-  notebooks/          01-21 (Section 6)
+  src/slicead/py5che.py   water-filling scheduler, logging and batch runner for Py5cheSim (notebook 24)
+  notebooks/          01-24 (Section 6)
+  data/external/      external datasets and Py5cheSim, fetched separately (not committed; README, "External data")
   demo/               Streamlit app, prepare.py, calibration.json
-  tests/              pytest suite (76 tests)
+  tests/              pytest suite (635 tests; 559 in test_py5che.py, mostly randomised checks of the water-filling)
   report/             figures/ and tables/ written by the notebooks (created on first run; not committed)
   results/            notebook outputs (gitignored)
   ```
@@ -480,6 +586,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
   - most notebooks take 3–10 min;
   - notebooks 11 and 12 take about 15–30 min;
   - notebook 13 takes about 25 min with three parallel jobs, or about 1 h sequentially.
+  - notebook 24 needs 72 Py5cheSim runs first: about 4 h on six processes (`python -m slicead.py5che`; README, "External data"). Finished runs are skipped, so an interrupted batch resumes. The notebook itself then takes about 6 min.
   - Keep the laptop awake: a sleep killed one run.
 
 ---
@@ -488,7 +595,8 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 
 **Not done:**
 - **Further ML baselines** (autoencoders, sequence models) at the same ARL. Isolation Forest (notebook 16) and the PCA subspace method (notebook 20) are done.
-- **Real or public data**, e.g. the O-RAN `ue.csv` dataset used by Azkaei et al.
+- **Detection on independent data.** Notebooks 22–24 measure the shared slow noise but inject no faults. The next stage is faults in Py5cheSim, pre-registered separately, analysed after 154.2 s. It would test detection where the slices do and do not share slow noise.
+- **Real traces where slices share radio resources.** Candidates: the O-RAN `ue.csv` dataset used by Azkaei et al.; the commercial-traffic twinning dataset (arXiv:2409.16217; PRB-partitioned, but with real traffic and per-packet latency).
 - **A count-based detector** for loss (the URLLC loss burst).
 - **Shared-fault detection,** which needs information that separates capacity from load.
 - **Shiryaev–Roberts, ARIMA/Kalman residuals and EVT-based tail monitoring** (only planned).
@@ -498,7 +606,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 2. **Further ML baselines** (autoencoders, sequence models) at the same ARL; Isolation Forest (notebook 16) and the PCA subspace method (notebook 20) are done.
 3. **Systematic prior-art search** and full-text reading of the closest papers.
 4. **The paper draft** (Dec–Feb).
-5. **Validation beyond simulation:** an emulated or real 5G network (e.g. Open5GS with UERANSIM, or a laboratory testbed).
+5. **Validation beyond our simulator:** notebooks 22–24 show where slices share slow noise: none with hard partitioning, little with one shared scheduler and independent users, and a lot where a work-conserving scheduler passes on a busy, unsaturated slice's spare capacity. Still needed: faults on independent data (Py5cheSim stage 2) and real traces.
 
 *Done since the first version of this list:* the VAR bank inside the combined detector and the demo (notebook 14); a public GitHub repository.
 
@@ -539,6 +647,13 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
   - A. Lakhina, M. Crovella, C. Diot, *Diagnosing network-wide traffic anomalies*, Proc. ACM SIGCOMM 2004, 219–230.
   - H. Ringberg, A. Soule, J. Rexford, C. Diot, *Sensitivity of PCA for traffic anomaly detection*, Proc. ACM SIGMETRICS 2007 (Perf. Eval. Rev. 35(1)), 109–120.
 
+- **Datasets (dataset READMEs and parts of the arXiv versions read):**
+  - M. Polese, L. Bonati, S. D'Oro, S. Basagni, T. Melodia, *ColO-RAN: Developing Machine Learning-based xApps for Open RAN Closed-loop Control on Programmable Experimental Platforms*, IEEE Trans. Mobile Computing 22(10), 5787–5800 (2022 per the dataset's CITATION.cff; check the printed issue's year); arXiv:2112.09559; data github.com/wineslab/colosseum-oran-coloran-dataset (GPL-3.0). Used in notebook 22.
+  - L. Bonati, R. Shirkhani, C. Fiandrino, S. Maxenti, S. D'Oro, M. Polese, T. Melodia, *Twinning Commercial Network Traces on Experimental Open RAN Platforms*, Proc. ACM WiNTECH 2024; arXiv:2409.16217. Real LTE traffic replayed on Colosseum, with per-packet latency; not used yet.
+  - M. Sebnat, A. A. El Alami, H. Garmani, M. Baslam, *A RAN-level network slicing dataset with SLA-aware feasibility semantics*, Data in Brief 69 (2026) 113406, doi:10.1016/j.dib.2026.113406; data on Zenodo, doi:10.5281/zenodo.21935823 (CC-BY-4.0). Details from the Zenodo and journal pages; the author list is not yet checked against the article. Used in notebook 23.
+- **Simulator (its README and code read; the article not read):**
+  - G. Pereyra, L. Inglés, C. Rattaro, P. Belzarena, the Py5cheSim article, CLEI Electronic Journal, 2022 (title, volume and pages not checked); code github.com/ClaudinaRattaro/Py5cheSim (GPL-3.0; commit 1b757ffc). It is based on G. Pereyra's Master's thesis, *Scheduling in 5G networks: developing a 5G cell capacity simulator*, Universidad de la República (Uruguay), 2021. Used in notebook 24.
+
 *Not confirmed (do not cite):* a "Biometrika heavy-tailed factor change detection 2025/2026" paper and "Qiu et al. 2018 Technometrics nonparametric multivariate CUSUM". Both appeared in an AI-generated literature review and could not be found.
 
 ---
@@ -562,3 +677,6 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 | G_fin | finite-ARL coupling gain (ratio of Siegmund-predicted delays at the operating ARL) |
 | oracle detector | a detector told the fault's direction (and size, if matched); used to test theory |
 | s | fault strength; the fault factor is raised to the power s |
+| work-conserving | a scheduler that leaves no resource idle while some slice has queued data |
+| surrogate | a series that combines slices from different runs (seeds), so they share nothing; its R²_DC gives the noise floor |
+| RR / RRp / WF | Py5cheSim's fixed equal split / its equal split among slices with queued packets / our water-filling (notebook 24) |

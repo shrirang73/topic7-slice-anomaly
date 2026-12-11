@@ -1,0 +1,22 @@
+# Notebook 24: in Py5cheSim, does a contended shared scheduler make the slices share slow noise?
+# Fixed on 10 December 2026, before any run and before any statistic that combines slices.
+# Run with:  python -m slicead.py5che configs/py5che_coherence.yaml <Py5cheSim folder> results/24_py5che_coherence/runs
+# (see README, External data, for the Py5cheSim folder). 72 runs of about 10 minutes each.
+
+t_end_ms: 610000            # 10 s warm-up, then 10 minutes that are analysed
+seeds: [1, 2, 3, 4, 5, 6, 7, 8]
+
+schedulers:                 # a given seed gives the same traffic and channels under every scheduler
+  RR: {scheduler: RR}       # Py5cheSim's fixed equal split of the PRBs (hard partitioning)
+  RRp: {scheduler: RRp}     # Py5cheSim's equal split among the slices that have queued packets
+  WF: {scheduler: WF}       # our work-conserving water-filling over queued bytes (src/slicead/py5che.py)
+
+loads:                      # eMBB's nominal mean inter-arrival time; offered about 16, 24 and 32 Mbit/s
+  L16: {eMBB: {iat_ms: 3.0}}
+  L24: {eMBB: {iat_ms: 2.0}}
+  L32: {eMBB: {iat_ms: 1.5}}
+
+slices:                     # one 20 MHz FR1 cell; SINR 'D30': each slice's UEs start spread from 30 dB down
+  - {label: eMBB, n_ues: 4, pkt_bytes: 1500, iat_ms: 3.0, delay_ms: 20}    # 15 kHz; iat set per load
+  - {label: URLLC, n_ues: 4, pkt_bytes: 200, iat_ms: 2.0, delay_ms: 5}     # 60 kHz; about 4.2 Mbit/s
+  - {label: mMTC, n_ues: 8, pkt_bytes: 300, iat_ms: 10.0, delay_ms: 20}    # 15 kHz; about 2.3 Mbit/s

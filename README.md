@@ -11,6 +11,12 @@
 - Slices share slow, low-frequency noise, from traffic bursts and capacity drift.
 - A coupled detector on jointly whitened latencies is **6–33× faster** than per-slice CUSUM on small slice-local faults, in every simulated setting with shared slow noise. It gives no gain where there is none.
 - The size of the gain is predicted by the zero-frequency information rates converted into delays at the operating false-alarm rate.
+- Independent checks (notebooks 22–24) show when slices share slow noise at all:
+  - with hard partitioning, they share none;
+  - with one shared scheduler and users that fade independently, they share little;
+  - where a work-conserving scheduler passes a busy but unsaturated slice's spare capacity to the others, they share a lot. In Py5cheSim, G_DC (the gain's limit for long delays) is 4–5, against 15–24 in our simulator with the same estimator.
+
+  So the gain needs a slow driver common to the slices.
 - Everything here is simulation with illustrative parameters.
 
 Everything runs on an ordinary laptop: no hardware, CPU only. A detailed, self-contained description of the project, its maths and every result is in [docs/project_reference.md](docs/project_reference.md).
@@ -38,6 +44,9 @@ Everything runs on an ordinary laptop: no hardware, CPU only. A detailed, self-c
 | `notebooks/19_h_theory.ipynb` | The coupling predicted from the configuration alone. The scheduler state H's mean, variance and long-run variance are computed in closed form (`slicead.theory`) from the slices' weights, packet sizes and rates, eMBB's ON/OFF statistics and buffer, and the capacity's spread and correlation time. Two new terms: eMBB's backlog amplifies the capacity drift (by flow balance), and within-window variation adds own noise. With nothing simulated, the coupling gain is within ±16% in all 25 settings in scope. On 8 new settings, tested against predictions saved before they were simulated, 4 of 4 predictions hold. |
 | `notebooks/20_pca_subspace.ipynb` | A classic network-wide baseline: the PCA subspace method (Lakhina, Crovella and Diot, SIGCOMM 2004, implemented as commonly described), as a threshold on the squared prediction error and as a CUSUM on it, calibrated to the same false-alarm rate. 9 of 12 pre-registered predictions hold. On the three latencies, PCA's residual turns out to be the difference between mMTC and URLLC latency, which cancels the shared slow noise. PCA + CUSUM gains a median 18.4× over per-slice CUSUM (VAR bank: 18.9×), and on the largest faults it even beats the VAR bank (5 of 12 coupled cases, against a prediction). On all 11 KPIs and 7 faults it loses: 15.7 s against 11.7 s for the combined detector. The 90% variance rule puts the throughput directions in the normal subspace, so PCA misses the start of traffic surges. |
 | `notebooks/21_large_faults.ipynb` | Why PCA beat the VAR bank on the largest faults (pre-registered, 5 of 5 predictions hold). Not because the VAR's innovations lose part of the shift: they show the whole fault from the first window. The bank pays for not knowing the fault: it searches 20 directions (a higher threshold for each) with a reference k = 0.5 sized for small faults. Two oracle VAR CUSUMs remove these costs one at a time; the search accounts for a median 79% of the bank's gap, and a VAR CUSUM matched to the fault beats PCA in all five cases. |
+| `notebooks/22_coloran_pilot.ipynb` | A first check on independent data: the public ColO-RAN dataset (srsRAN base stations on the Colosseum emulator, 7 cells, 3 slices). Its slices are isolated by fixed PRB masks and carry independent traffic, so the theory predicts no shared slow noise and no coupling gain. That is what we find (pre-registered, 3 of 4 predictions hold): the other slices explain a median R²_DC of only 0.005–0.030 of a slice's low-frequency noise, the level of surrogates with no coherence, so G_DC ≤ 1.03. A planted shared factor is recovered, so this is not a lack of power. The data are not in this repository (see External data). |
+| `notebooks/23_tier2_coherence.ipynb` | A second check on independent data, now with slices that share one scheduler: the public Tier-2 dataset (ns-3 with 5G-LENA, by another group; one cell, one OFDMA QoS scheduler shared by URLLC, eMBB and mMTC). In its one congested scenario (vehicular users, NLOS with shadowing; 3 traffic settings × 5 seeds), the slices share little slow noise in delay and rate: the median R²_DC of the delay is 0.045–0.131, so G_DC ≤ 1.15 (pre-registered; 1 of 5 predictions holds, as we expected more). eMBB and mMTC, which share a QoS class, share more in loss (G_DC ≤ 1.25) and in jitter (about 1.85, mostly fast). Post hoc, the delay's shared part appears only where eMBB is bursty but not saturated (R²_DC 0.21–0.26). So a shared scheduler does not create shared slow noise by itself; it passes on slow changes. The data are not in this repository (see External data). |
+| `notebooks/24_py5che_coherence.ipynb` | A controlled test of shared schedulers in Py5cheSim, an independent Python 5G slicing simulator (one cell, 3 slices). Three inter-slice schedulers (a fixed split, an equal split among busy slices, and our work-conserving water-filling) × three eMBB loads × 8 seeds with common random numbers: 72 runs of 10 minutes. Pre-registered; 6 of 8 predictions hold. With a fixed split the slices share no slow noise. With the work-conserving split and eMBB busy but not saturated, URLLC's and mMTC's delays share most of their slow noise (R²_DC 0.74–0.77, G_DC 3.9–4.4); with eMBB saturated throughout, nothing. Post hoc, a floating-point timing artifact in Py5cheSim adds about 0.05 ms to every slice's delay between 38.6 and 154.2 s of each run. Without it the coupling is 0.79–0.80 (G_DC 4.8–5.0), and a little appears at the middle load (0.23), against one prediction. Py5cheSim is not in this repository (see External data). |
 
 ## Demo
 
@@ -85,11 +94,53 @@ Run the tests with `python -m pytest`. Re-run a notebook with the following comm
 python -m nbconvert --to notebook --execute --inplace notebooks/03_slice_simulator.ipynb
 ```
 
+## External data
+
+Notebook 22 uses part of the public ColO-RAN dataset (Polese et al., IEEE Transactions on Mobile Computing, 2022; GPL-3.0; please cite the paper if you use it). It is not included here. To fetch the four folders it needs (about 450 MB on disk), run from the project root:
+
+```bash
+git clone --filter=blob:none --sparse https://github.com/wineslab/colosseum-oran-coloran-dataset.git data/external/coloran
+cd data/external/coloran
+git sparse-checkout set rome_static_medium/sched0/tr0 rome_static_medium/sched0/tr1 rome_static_medium/sched0/tr2 rome_static_medium/sched0/tr3
+git checkout bd86629d07d5fbfb778ebe3afd9d0b05e5191c6b
+```
+
+The notebook checks that the checkout is this commit. On a drive that does not record file ownership (e.g. exFAT), git may stop with "dubious ownership"; then add `-c safe.directory=<full path of data/external/coloran>` to the git commands after the clone. `data/` is gitignored.
+
+Notebook 23 uses the public Tier-2 Full dataset (Sebnat, El Alami, Garmani and Baslam, Data in Brief 69, 2026, 113406; Zenodo doi:10.5281/zenodo.21935823; CC-BY-4.0; please cite the paper if you use it). It is not included here. Download `data.rar` (9 MB) and `checksums_sha256.csv` from the Zenodo record into `data/external/tier2/zenodo/`, then unpack from the project root (in PowerShell):
+
+```powershell
+New-Item -ItemType Directory -Force data/external/tier2/unpacked
+tar.exe -xf data/external/tier2/zenodo/data.rar -C data/external/tier2/unpacked
+```
+
+Windows' own `tar.exe` reads RAR files; the GNU tar of Git Bash does not, and elsewhere `bsdtar` or `unrar x` does the same. The notebook checks every file it uses against `checksums_sha256.csv`.
+
+`src/slicead/py5che.py` runs experiments on Py5cheSim, an independent 5G RAN slicing simulator written in Python (Pereyra, Inglés, Rattaro and Belzarena, CLEI Electronic Journal, 2022; GPL-3.0; please cite the paper if you use it). It is not included here, and none of its files are changed: the module adds, from outside, a work-conserving inter-slice scheduler (water-filling, the sharing rule of our own simulator), per-packet delay logging and per-window KPIs. To fetch the version it was tested with (about 0.7 MB):
+
+```bash
+git clone https://github.com/ClaudinaRattaro/Py5cheSim.git data/external/py5chesim
+git -C data/external/py5chesim checkout 1b757ffc4d026c980d3b6fd13f1e1c9b2cbc5737
+```
+
+It needs SimPy and matplotlib, which are in `requirements.txt`. The tests in `tests/test_py5che.py` that run it are skipped when this folder is missing.
+
+Notebook 24 reads 72 ten-minute runs (3 schedulers × 3 eMBB loads × 8 seeds, fixed in `configs/py5che_coherence.yaml`). They take about 4 hours on six cores. Run them from the project root (the last argument is the number of parallel processes):
+
+```bash
+python -m slicead.py5che configs/py5che_coherence.yaml data/external/py5chesim results/24_py5che_coherence/runs 6
+```
+
+Each run writes a CSV of per-window KPIs and a JSON of its checks. Finished runs are skipped, so an interrupted batch picks up where it stopped when the same command is run again; `--list` only lists the runs.
+
+A caution for delay studies with Py5cheSim: each user moves new packets to its radio bearer every 0.05 ms (`tUdQueue` in `Cell.py`), and SimPy builds these tick times by repeated floating-point addition. The rounding decides whether a packet that arrives just before a slot boundary makes that slot. Between 38.6 and 154.2 s of simulated time (and again from about 617 s) it does not, which adds about 0.05 ms to every slice's mean delay. Notebook 24 shows this and repeats its analysis on the part of each run after 160 s.
+
 ## Layout
 ```
-configs/        simulator scenarios (sim_*.yaml) and fault scenarios (faults.yaml)
-src/slicead/    the package: sim/ (simulator, faults), detectors/ (online detectors, stream models), eval/ (calibration, delays), theory.py (closed-form coupling theory, finite-ARL rule, projection bound)
-notebooks/      01-21, one experiment each (table above)
+configs/        simulator scenarios (sim_*.yaml), fault scenarios (faults.yaml) and the Py5cheSim design (py5che_coherence.yaml)
+src/slicead/    the package: sim/ (simulator, faults), detectors/ (online detectors, stream models), eval/ (calibration, delays), theory.py (closed-form coupling theory, finite-ARL rule, projection bound), py5che.py (experiments on Py5cheSim)
+notebooks/      01-24, one experiment each (table above)
+data/           external datasets (not committed; see External data)
 demo/           Streamlit app, calibration script and calibration.json
 tests/          pytest suite
 docs/           project_reference.md

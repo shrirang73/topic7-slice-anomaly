@@ -28,3 +28,6 @@ Thumbs.db
 
 # Local reference documents (not ours to publish)
 5G materials/
+
+# External datasets (downloaded, not ours to publish; see the notebooks for the source of each)
+data/
