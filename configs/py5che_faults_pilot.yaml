@@ -1,0 +1,30 @@
+# Part B pilot (notebook 28): the delay signature of each physical fault, from one seed that no test uses.
+# Fixed on 11 December 2026, before any Part B run. No detector is run on these runs; they only size the faults.
+# Run with:  python -m slicead.py5che configs/py5che_faults_pilot.yaml <Py5cheSim folder> results/28_py5che_faults/pilot 6
+# With common random numbers, faulty run minus fault-free run (same seed) is the fault's own signature.
+
+t_end_ms: 300000          # fault at 200 s, then 100 s (the detection horizon); 160-200 s is the fault-free lead
+fault_t_ms: 200000
+seeds: [25]
+cells: [[L16, WF], [L16, RR]]
+
+schedulers:
+  RR: {scheduler: RR}
+  WF: {scheduler: WF}
+loads:
+  L16: {eMBB: {iat_ms: 3.0}}
+slices:                   # as notebook 24
+  - {label: eMBB, n_ues: 4, pkt_bytes: 1500, iat_ms: 3.0, delay_ms: 20}
+  - {label: URLLC, n_ues: 4, pkt_bytes: 200, iat_ms: 2.0, delay_ms: 5}
+  - {label: mMTC, n_ues: 8, pkt_bytes: 300, iat_ms: 10.0, delay_ms: 20}
+
+faults:                   # sizes: SINR drop of the 4 URLLC UEs in dB; capacity: fraction of the cell's PRBs removed
+  none: []
+  sinr1: [{kind: sinr, slice: URLLC, size: 1}]
+  sinr2: [{kind: sinr, slice: URLLC, size: 2}]
+  sinr4: [{kind: sinr, slice: URLLC, size: 4}]
+  sinr8: [{kind: sinr, slice: URLLC, size: 8}]
+  cap02: [{kind: capacity, size: 0.02}]
+  cap05: [{kind: capacity, size: 0.05}]
+  cap10: [{kind: capacity, size: 0.10}]
+  cap20: [{kind: capacity, size: 0.20}]

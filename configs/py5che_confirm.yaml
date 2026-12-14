@@ -1,0 +1,22 @@
+# Notebook 30: fresh fault-free Py5cheSim runs to test the regression-adjusted chart and its pair with per-slice CUSUMs.
+# Fixed on 13 December 2026, before any run of these seeds. Known shifts are added afterwards; no physical faults.
+# Run with:  python -m slicead.py5che configs/py5che_confirm.yaml <Py5cheSim folder> results/30_ra_confirmation/runs 6
+# Seeds 26-41 are new (1-24 in notebooks 24-29, 25 a pilot). Loads L12 and L20 (about 12 and 20 Mbit/s of eMBB) are new.
+
+t_end_ms: 610000
+fault_t_ms: 200000
+seeds: [26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41]
+cells: [[L16, WF], [L16, RR], [L12, WF], [L20, WF]]
+schedulers:
+  RR: {scheduler: RR}
+  WF: {scheduler: WF}
+loads:
+  L12: {eMBB: {iat_ms: 4.0}}
+  L16: {eMBB: {iat_ms: 3.0}}
+  L20: {eMBB: {iat_ms: 2.4}}
+slices:
+  - {label: eMBB, n_ues: 4, pkt_bytes: 1500, iat_ms: 3.0, delay_ms: 20}
+  - {label: URLLC, n_ues: 4, pkt_bytes: 200, iat_ms: 2.0, delay_ms: 5}
+  - {label: mMTC, n_ues: 8, pkt_bytes: 300, iat_ms: 10.0, delay_ms: 20}
+faults:
+  none: []

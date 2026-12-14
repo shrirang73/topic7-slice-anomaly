@@ -160,3 +160,76 @@ def test_schedulers_differ_as_designed(short_runs):
     for d in (rr, wf):
         ok = d[d["deliv_pkts"] > 0]
         assert (ok["delay_mean_ms"] > 0).all() and (ok["delay_max_ms"] >= ok["delay_mean_ms"]).all()
+
+
+# ---------------------------------------------------------------- faults
+
+def test_fault_specs_are_checked():
+    from slicead.py5che import check_fault
+    labels = ["eMBB", "URLLC", "mMTC"]
+    check_fault({"kind": "sinr", "slice": "URLLC", "size": 3, "t_ms": 10}, labels, "RR")
+    check_fault({"kind": "capacity", "size": 0.2, "t_ms": 10}, labels, "RRp")
+    check_fault({"kind": "weight", "slice": "URLLC", "size": 0.5, "t_ms": 10}, labels, "WF")
+    for bad, sched in (({"kind": "noise", "size": 1, "t_ms": 1}, "WF"),
+                       ({"kind": "sinr", "slice": "X", "size": 1, "t_ms": 1}, "WF"),
+                       ({"kind": "sinr", "slice": "URLLC", "size": -1, "t_ms": 1}, "WF"),
+                       ({"kind": "capacity", "size": 1.0, "t_ms": 1}, "WF"),
+                       ({"kind": "capacity", "size": 0.1}, "WF"),
+                       ({"kind": "weight", "slice": "URLLC", "size": 0.5, "t_ms": 1}, "RR")):
+        with pytest.raises(ValueError):
+            check_fault(bad, labels, sched)
+
+
+T_F, DB, CUT = 1500.0, 6.0, 0.3
+
+
+@pytest.fixture(scope="module")
+def fault_runs(tmp_path_factory):
+    if not (PY5CHE / "Cell.py").exists():
+        pytest.skip("Py5cheSim not downloaded (see README, External data)")
+    out = tmp_path_factory.mktemp("py5che_faults")
+    sinr = [{"kind": "sinr", "slice": "URLLC", "size": DB, "t_ms": T_F}]
+    cap = [{"kind": "capacity", "size": CUT, "t_ms": T_F}]
+    runs = {"WF": [], "WF_sinr": sinr, "WF_cap": cap, "RR": [], "RR_cap": cap, "RRp_cap": cap}
+    runs["WF_short"] = []
+    jobs = [({"scheduler": k.split("_")[0], "seed": 5, "t_end_ms": 2000 if k == "WF_short" else 3000,
+              "slices": SLICES, "faults": f}, str(out / f"{k}.csv")) for k, f in runs.items()]
+    run_many(str(PY5CHE), jobs, processes=6)
+    return {k: (pd.read_csv(out / f"{k}.csv"), json.loads((out / f"{k}.json").read_text())) for k in runs}
+
+
+def test_faults_change_nothing_before_onset_and_keep_the_draws(fault_runs):
+    for base, faulty in (("WF", "WF_sinr"), ("WF", "WF_cap"), ("RR", "RR_cap")):
+        a, b = fault_runs[base][0], fault_runs[faulty][0]
+        pre = a["t_ms"] < T_F
+        pd.testing.assert_frame_equal(a[pre], b[pre])
+        for col in ("offered_bytes", "gen_pkts"):   # traffic draws are unchanged by the fault
+            assert np.array_equal(a[col].to_numpy(), b[col].to_numpy()), (faulty, col)
+        assert not a[~pre].equals(b[~pre]), faulty    # and the fault does something
+
+
+def test_sinr_fault_lowers_only_the_slice_sinr_by_the_drop(fault_runs):
+    a, b = fault_runs["WF"][0], fault_runs["WF_sinr"][0]
+    post = a["t_ms"] >= T_F
+    u = a["slice"] == "URLLC"
+    assert np.allclose(b.loc[post & u, "sinr_mean_db"], a.loc[post & u, "sinr_mean_db"] - DB, atol=1e-4)
+    assert np.array_equal(b.loc[~u, "sinr_mean_db"], a.loc[~u, "sinr_mean_db"])
+    log = fault_runs["WF_sinr"][1]["checks"]["faults_applied"]
+    assert len(log) == 1 and log[0]["applied_ms"] == T_F and log[0]["ues"] == 4
+
+
+def test_capacity_fault_shrinks_the_budget_under_every_scheduler(fault_runs):
+    for k in ("WF_cap", "RR_cap", "RRp_cap"):
+        df, meta = fault_runs[k]
+        log = meta["checks"]["faults_applied"][0]
+        assert log["prbs_before"] == 106 and log["prbs_after"] == round(106 * (1 - CUT)), k
+        late = df[df["t_ms"] > T_F + 100].groupby("t_ms")["prb_ref"].sum()
+        assert late.max() <= log["prbs_after"] + 1e-9, k
+        early = df[df["t_ms"] < T_F].groupby("t_ms")["prb_ref"].sum()
+        assert early.max() > log["prbs_after"], k
+
+
+def test_a_shorter_run_is_the_start_of_a_longer_one(fault_runs):
+    # faulty runs stop at 300 s while their seed's fault-free run goes on to 610 s
+    a, b = fault_runs["WF"][0], fault_runs["WF_short"][0]
+    pd.testing.assert_frame_equal(a[a["t_ms"] <= 2000].reset_index(drop=True), b.reset_index(drop=True))

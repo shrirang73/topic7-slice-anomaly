@@ -1,0 +1,30 @@
+# Part B pilot, second grid (notebook 28): finer sizes after the first grid showed the signature of each physical fault, from one seed that no test uses.
+# Added on 11 December 2026 after the first pilot grid; still before any detector or Part B batch run.
+# Run with:  python -m slicead.py5che configs/py5che_faults_pilot2.yaml <Py5cheSim folder> results/28_py5che_faults/pilot 6
+# With common random numbers, faulty run minus fault-free run (same seed) is the fault's own signature.
+
+t_end_ms: 300000          # fault at 200 s, then 100 s (the detection horizon); 160-200 s is the fault-free lead
+fault_t_ms: 200000
+seeds: [25]
+cells: [[L16, WF], [L16, RR]]
+
+schedulers:
+  RR: {scheduler: RR}
+  WF: {scheduler: WF}
+loads:
+  L16: {eMBB: {iat_ms: 3.0}}
+slices:                   # as notebook 24
+  - {label: eMBB, n_ues: 4, pkt_bytes: 1500, iat_ms: 3.0, delay_ms: 20}
+  - {label: URLLC, n_ues: 4, pkt_bytes: 200, iat_ms: 2.0, delay_ms: 5}
+  - {label: mMTC, n_ues: 8, pkt_bytes: 300, iat_ms: 10.0, delay_ms: 20}
+
+faults:                   # the first grid (py5che_faults_pilot.yaml) was too coarse: RR SINR 1 dB is found in ~1.4 s,
+                          # RR capacity is all-or-nothing (5% changes nothing, 10% overloads), WF SINR 1-4 dB spans 20 s to 0.1 s
+  sinr025: [{kind: sinr, slice: URLLC, size: 0.25}]
+  sinr05: [{kind: sinr, slice: URLLC, size: 0.5}]
+  sinr075: [{kind: sinr, slice: URLLC, size: 0.75}]
+  sinr15: [{kind: sinr, slice: URLLC, size: 1.5}]
+  sinr3: [{kind: sinr, slice: URLLC, size: 3}]
+  cap07: [{kind: capacity, size: 0.07}]
+  cap15: [{kind: capacity, size: 0.15}]
+  cap30: [{kind: capacity, size: 0.30}]

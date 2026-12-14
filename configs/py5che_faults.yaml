@@ -1,0 +1,30 @@
+# Notebooks 27 and 28: fresh fault-free runs (the corrected delay rule) and physical faults in Py5cheSim.
+# Fixed on 11 December 2026 after the pilot (seed 25, signatures only), before any run of these seeds.
+# Run with:  python -m slicead.py5che configs/py5che_faults.yaml <Py5cheSim folder> results/28_py5che_faults/runs 6
+# Seeds 9-24 are new (notebooks 24-26 used 1-8). With common random numbers a faulty run equals its seed's
+# fault-free run before the fault, so faulty minus fault-free is the fault's own signature.
+
+t_end_ms: 300000          # faulty runs: fault at 200 s, then the 100-s detection horizon
+t_end_ms_by_fault:
+  none: 610000            # fault-free runs: analysed 160-610 s (4500 windows), as notebook 24
+fault_t_ms: 200000
+seeds: [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+cells: [[L16, WF], [L16, RR]]
+
+schedulers:
+  RR: {scheduler: RR}
+  WF: {scheduler: WF}
+loads:
+  L16: {eMBB: {iat_ms: 3.0}}
+slices:                   # as notebook 24
+  - {label: eMBB, n_ues: 4, pkt_bytes: 1500, iat_ms: 3.0, delay_ms: 20}
+  - {label: URLLC, n_ues: 4, pkt_bytes: 200, iat_ms: 2.0, delay_ms: 5}
+  - {label: mMTC, n_ues: 8, pkt_bytes: 300, iat_ms: 10.0, delay_ms: 20}
+
+faults:                   # SINR: drop of the 4 URLLC UEs in dB; capacity: fraction of the cell's PRBs removed
+  none: []
+  sinr05: [{kind: sinr, slice: URLLC, size: 0.5}]
+  sinr1: [{kind: sinr, slice: URLLC, size: 1}]
+  sinr2: [{kind: sinr, slice: URLLC, size: 2}]
+  cap10: [{kind: capacity, size: 0.10}]
+  cap20: [{kind: capacity, size: 0.20}]

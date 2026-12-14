@@ -44,6 +44,7 @@
     - With hard partitioning the slices share no slow noise.
     - With one shared scheduler and users that fade independently, they share little.
     - Where a work-conserving scheduler passes a busy but unsaturated slice's spare capacity to the others, they share a lot. The long-delay limit of the gain is then 4–5 in an independent simulator, against 15–24 in ours.
+  - Known shifts added to that simulator's recorded noise (notebook 25, pre-registered, 3 of 5 hold): the matched joint detector is 2–13× faster exactly where the slices share slow noise, and about 1× elsewhere. But the finite-ARL rule, fed with a 5-s long-run estimate, underestimates the size there (up to 4×), and the practical VAR bank is often slower than per-slice CUSUMs for short shifts where there is no coupling.
 
 ---
 
@@ -495,6 +496,170 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
   - The long-delay limit here ($G_{\mathrm{DC}}$ 4–5) is smaller than in our simulator (15–24 with the same estimator), which also has a cell-wide capacity drift.
 - **Caveats:** one cell; our own scheduler inside someone else's simulator; random-walk channels and Pareto traffic; no faults yet (a separately pre-registered second stage would test detection). Later Py5cheSim runs should analyse only 154.2–617 s.
 
+### 25 – Does joint detection pay off where the slices share slow noise? Known shifts in Py5cheSim (pre-registered)
+
+- **Question:** notebook 24 found shared slow noise in one Py5cheSim cell only (WF at 16 Mbit/s, $G_{\mathrm{DC}}$ about 5). Is joint detection faster there, and only there, and by as much as the finite-ARL rule $G_{\mathrm{fin}}$ (notebooks 12–13) predicts?
+- **Data:** notebook 24's 72 fault-free runs, after 160 s (4500 windows of 100 ms per run, inside the artifact-free part). Window mean delays of the three slices.
+- **Design** (`configs/py5che_detection.yaml`; library `slicead.eval.injected`, tests in `tests/test_injected.py`):
+  - known step shifts added at 14 zero-start onsets per run (windows 100, 350, …, 3350), each followed for 1000 windows; a miss counts as 1000 windows in the mean delay;
+  - three directions: URLLC only, mMTC only, and "URLLC with the noise pattern" (the URLLC column of the long-run covariance; $G_{\mathrm{DC}}$ = 1 exactly, a control);
+  - three sizes per direction and cell, set so that Siegmund's delay for the best single slice is 30, 100 and 300 windows (3, 10, 30 s) at ARL 1000; 81 cases;
+  - whitening: AR($p$) per slice and VAR($p$) over the slices (BIC up to 30; it picks 30, or 20–30 for the VAR). Shifted residuals = fault-free residuals + the whitened step response (whitening is linear and time-invariant);
+  - matched pair (oracles): a one-sided CUSUM on the best slice's AR($p$) residual against one on the VAR residuals, each matched to its steady residual shift;
+  - practical pair: two-sided per-slice CUSUMs ($k$ = 0.5) on AR($p$) residuals against the VAR bank (20 candidates); equal-share calibration;
+  - every threshold gives ARL 1000 windows on the same 8 fault-free runs (primary). The run-to-run level differences (4–22 standard errors) and the poor transfer of thresholds between seed halves made this the primary choice; cross-fitted halves and a pooled baseline are secondary.
+- **Pre-registration:** predictions A1–A5 in `results/25_py5che_detection/preregistered.csv` and `preregistered_cases.csv` (with $G_{\mathrm{fin}}$ per case), written on Dec 11, 2026 before any detector ran on shifted data, with SHA-256 hashes. **3 of 5 hold.**
+- **Results:**
+  - **The gain follows the noise structure (A2 holds).** Under WF at 16 Mbit/s the matched gain is 2.97, 8.05 and 2.20 (URLLC; 3, 10, 30 s) and 3.12, 12.89 and 1.96 (mMTC), all run-bootstrap intervals above 1.5. In the other 8 cells it is 0.88–1.41.
+  - **The control holds (A4, matched half).** For the noise-pattern shift the matched gain is 0.83–1.04 everywhere. The practical half of A4 had no eligible case (untested).
+  - **A5 holds:** the gain falls from 10 s to 30 s, but far more than $G_{\mathrm{fin}}$ implies.
+  - **Failed (A1):** 58 of 60 eligible cases are within ×2 of $G_{\mathrm{fin}}$, but not the two that matter most: WF at 16 Mbit/s with 10-s shifts, at 2.70 and 4.18 times $G_{\mathrm{fin}}$.
+  - **Failed (A3):** the practical VAR bank beats per-slice CUSUMs strongly under WF at 16 Mbit/s (9.5 and 13.2 at 3 s), but where there is no coupling it is often slower for short shifts (0.22–1.11, median 0.84; only 2 of 6 eligible cases in 0.8–1.25). Per-slice CUSUMs with $k$ = 0.5 miss most 10-s and 30-s shifts (21–64% found), so those cases do not count.
+  - **Secondary:** thresholds set on one half of the seeds give ARLs of 47 windows to no alarm on the other (target 1000). Cross-fitted matched gains are close to the primary ones; a pooled baseline shrinks the WF gains (2.4–4.3) but keeps the pattern.
+- **Post hoc (not registered): why $G_{\mathrm{fin}}$ misses.**
+  - The calibrated thresholds match Gaussian theory (median ratio 1.0).
+  - But each matched detector's information rate under its own fitted model is only 0.15–0.74 (median 0.28) of the registered rate from the 50-lag Bartlett covariance. The AR(30)/VAR models see slow noise beyond 5 s, consistent with $G_{\mathrm{DC}}$ growing with the lag (4.8–5.0 at 50 lags, 5.5–6.0 at 500). At the models' own rates the 10-s WF gain would be 4.8–5.0, and the models' long-run coupling is near 12.
+  - A whitened step is a burst: the URLLC residual starts at about 1.1 noise SDs and settles at 0.15–0.25 within tens of windows. Fast detectors (3-s shifts; the joint detector at 10 s) ride on it; slow ones do not. So matched delays are about 0.5× Siegmund at 3 s and about 2× at 10–30 s.
+  - The same shape appeared in the synthetic check before registration (measured / $G_{\mathrm{fin}}$ 0.65–0.68 at 3 s, 1.42–1.51 at 10 s).
+- **Meaning:** in a simulator we did not write, the coupling gain is real, large and confined to where the slices share slow noise. The finite-ARL rule predicts where it appears but not its size. A useful prediction needs the rates of the detectors' own models and the onset transient. A practical joint detector has a cost where there is no coupling.
+- **Caveats:** additive step shifts on real noise, not physical faults (stage 2 part B, notebook 27, will inject those); one cell; 100-s follow-up censors the 30-s cases; the explanation of A1's failure is post hoc.
+
+### 26 – A joint detector that does not lose? The combined detector on Py5cheSim's known shifts (pre-registered)
+
+- **Question:** notebook 25's VAR bank gains strongly where the slices share slow noise but is often slower where they do not. Does notebook 14's combined detector (per-slice CUSUMs ∪ the VAR bank) keep the gain and remove the loss?
+- **Design:** notebook 25's primary design and registered shifts. Each part at its stand-alone threshold (equal shares, ARL 1000 windows), then one factor (1.03–1.12) brings the union to ARL 1000. Library: `evaluate_combined` and `combined_detector` in `slicead.eval.injected`. Check: the two parts reproduce notebook 25's 18,144 delays exactly.
+- **Pre-registration:** predictions B1–B4 in `results/26_py5che_combined/preregistered.csv`, written on Dec 11, 2026, before the combined detector ran on Py5cheSim data (it had run only on synthetic Gaussian data), with a SHA-256 hash. **2 of 4 hold.**
+- **Results:**
+  - **B3 holds:** under WF at 16 Mbit/s the combined detector is 8.99 and 12.27× faster than per-slice CUSUMs for 3-s URLLC and mMTC shifts, and 3.23 and 2.30× for 10-s ones (bank alone: 9.53, 13.21, 3.56, 2.78).
+  - **B2 holds** on 2 eligible cases (cost 1.10 and 1.21); over all 10-s and 30-s cases the cost is at most 1.21.
+  - **Failed (B1):** in 5 of the 16 eligible 3-s cases the combined detector's mean delay is 1.51–2.77 times the faster part's (bound 1.4).
+  - **Failed (B4):** where there is no coupling, against per-slice CUSUMs it reaches 0.36–1.04, only 3 of 6 within 0.8–1.25 (bank alone 0.22–0.95).
+- **Post hoc (not registered):** the cost is in the tail. Median delays rise by at most 25%, and 1–5 points fewer onsets are found within 100 s. A whitened step is large for 10–20 windows and then settles to a small shift that $k$ = 0.5 hardly sees. A threshold 10% higher (the union's price) lets a few more onsets slip past this burst; each is then found late or never. Example: RR 16 Mbit/s, 3-s URLLC shift, per-slice detector alone: the median goes from 12 to 15 windows, but the share found falls from 98% to 90% and the mean from 50 to 152 windows.
+- **Meaning:** the union is not the answer for a paper's recommended detector. Two candidates, tested in notebook 28: choose the detector from the fault-free $G_{\mathrm{DC}}$, known before deployment; or a per-slice part with a smaller $k$ that keeps tracking the settled shift.
+
+### 27 – A corrected delay rule, tested on fresh Py5cheSim seeds (pre-registered)
+
+- **Question:** notebook 25's rule (Siegmund at the Bartlett-50 rate) failed. Does a corrected rule predict matched-CUSUM delays on data it was not built on?
+- **Rule:** `transient_delay` in `slicead.eval.injected`. It simulates the matched CUSUM on Gaussian white innovations with the model's residual correlation, plus the exact whitened step response (an innovation-sized burst, then the whitening model's own long-run rate), at the Gaussian-theory threshold `theory.matched_cusum_threshold`. Built after notebook 25 on seeds 1–8 (91% within ×2 there; not a test).
+- **Design:** 16 fresh seeds (9–24), cells WF and RR at 16 Mbit/s (`configs/py5che_faults.yaml`, fault-free runs 610 s), notebook 25's primary design and its 9 registered shifts per cell; 36 matched mean delays.
+- **Pre-registration:** C1–C4 in `results/27_py5che_rule/preregistered.csv`, written on Dec 11, 2026, before the fresh runs, with a SHA-256 hash (registered together with notebook 28's). The code was dry-run on seeds 9–10 after registration to catch bugs; nothing was changed. **3 of 4 hold.**
+- **Results:**
+  - **C1 holds:** all 36 matched mean delays are within ×2 of the corrected rule (1.00–1.78, median 1.41).
+  - **C2 holds:** 17 of 36 (47%) within ×2 of the registered rule (0.28–5.12).
+  - **C3 holds:** the WF joint-over-single gain is within ×1.5 of the rule's in all 6 cases (measured/predicted 0.85–1.04).
+  - **Failed (C4):** I predicted that thresholds set on seeds 1–8 would carry over badly (at most 3 of 6 pairs within ×2 of ARL 1000). 4 of 6 did. WF: 935, 1532, 533. RR: per-slice AR(p) 147, bank 138, AR(1) 526.
+- **Post hoc (not registered):**
+  - The rule is optimistic: every measured delay is at least the prediction, with median ratios of 1.0–1.3 in WF and 1.5–1.8 in RR.
+  - The fresh seeds differ from seeds 1–8 through a few seeds. Under WF, seeds 9, 18 and 20 have long eMBB congestion episodes (mean eMBB delay 12–35 ms; most seeds 2–5 ms), so the fresh mean eMBB delay is 7.3 ms (old: 4.5) and the fresh fault-free G_DC is 2.8–2.9 (old: 4.8–5.0).
+- **Meaning:** the corrected rule is usable as a lower bound on the matched delay that is usually within ×2, and it predicts the coupled gain. Thresholds need calibration data that cover the seed-to-seed regimes.
+
+### 28 – Physical faults inside Py5cheSim (pre-registered)
+
+- **Question:** what happens when a fault is physical, injected inside the simulator rather than added to its output? Does the coupled gain survive, and does choosing the detector from fault-free G_DC work?
+- **Faults** (`faults` in a Py5cheSim run spec; `slicead.py5che`):
+  - `sinr`: subtract dB from one slice's UEs' link quality;
+  - `capacity`: cut the total PRBs by a fraction;
+  - `weight`: WF only.
+  - Applied by a SimPy process at a set time. It draws no random numbers, so each faulty run equals its fault-free run before the fault (checked for every run).
+  - Py5cheSim itself is unchanged.
+- **Design:**
+  - URLLC SINR −0.5, −1 or −2 dB, or capacity −10% or −20%, at 200 s.
+  - 16 seeds (9–24), WF and RR at 16 Mbit/s; faulty runs end at 300 s; 192 runs (`configs/py5che_faults.yaml`).
+  - Detectors fitted on the cell's 16 fault-free runs (`slicead.eval.faults`): per-slice AR(p) with k = 0.5 and k = 0.25, the VAR bank, the combined detector, and matched single and joint detectors tuned to the mean whitened signature over seeds. ARL 1000 windows, 1000-window horizon.
+  - The sizes were chosen from two one-seed pilots (seed 25).
+- **Pre-registration:** P1–P7 in `results/28_py5che_faults/preregistered.csv`, written on Dec 11, 2026, before the batch, with a SHA-256 hash. The code was dry-run on seeds 9–10 after registration; nothing was changed. **3 of 7 hold (P2 only in part); 3 fail; P3 could not be tested.**
+- **Results:**
+  - **The scheduler shapes the fault.** Under WF a URLLC SINR loss shows mainly as eMBB delay (URLLC moves by 0.02–0.09 ms). Under RR it stays in URLLC.
+  - **Discrete capacity effects under RR.** −10% and −20% give identical runs: each slice drops from 35 PRBs to 31 or 28, which both round to 7 four-PRB resource-block groups instead of 8.
+  - **P2, matched part only:** matched joint is 2.17× (95% interval 1.29–4.50) and 2.20× (1.70–2.80) faster than the best matched single under WF at 1 and 2 dB. The practical part was not eligible: the faster practical detector found 31% and 88% of onsets. Read anyway, the practical gains are 0.97 and 0.93.
+  - **P5 holds:** the G_DC-chosen detector (bank in WF, per-slice in RR) was the faster of the two in all 3 eligible cases.
+  - **P7 holds as a tie:** k = 0.25 and k = 0.5 each find ≥ 90% in 3 of 10 cases.
+  - **Failed (P1):** WF/RR best matched delay is 1.29 at 1 dB (bound ≥ 3), and 0.04 at 2 dB, where RR's matched detector breaks.
+  - **Failed (P4):** at WF −20% capacity the bank is 2.08× faster than per-slice (interval 0.88–8.40; bound ≤ 1.25).
+  - **Failed (P6):** the rule with the mean signature is within ×2 for 7 of 24 matched single delays (median ratio 4.0; all ≥ 1).
+  - **P3 could not be tested:** no RR SINR case was eligible. Read anyway, the gains are 1.04–1.12.
+  - **Small SINR faults are hard:** at 0.5–1 dB the practical detectors find 19–38% of onsets within 100 s (k = 0.25: up to 50%). *Corrected by notebook 32: that is the false-alarm level at this ARL, so the practical detectors do no better than chance on these faults.* Capacity faults are found quickly: in the first window under RR, and in 4.5–15 s under WF.
+- **Post hoc (not registered):**
+  - Fault effects are very uneven across seeds. At RR −2 dB, URLLC's settled delay rises by 155 ms in one seed (18) and by 0.04–0.17 ms in the other 15. At RR capacity, three seeds (18, 20, 23) collapse by about 160 ms. Under WF SINR faults, eMBB moves by 19–36 ms in seed 18 against 0.06–0.50 ms in the median seed. Capacity under WF is the exception (11 and 15 of 16 seeds above 10 ms).
+  - The mean signature is therefore dominated by a few seeds. The matched detector is tuned to a shift of about 60σ, its calibration degenerates (threshold ≈ 0), and it misses the ordinary seeds.
+- **Meaning:**
+  - Physical faults are harder than added shifts.
+  - A matched-to-mean oracle is not an upper bound for them; a per-seed or median-signature oracle must be designed and registered before use.
+  - Choosing the detector from fault-free G_DC is supported.
+  - The detection limit for small SINR faults with 100-ms delay windows is a result in itself.
+
+### 29 – Two classical shared-noise charts against the VAR bank (pre-registered)
+
+- **Question:** do simple quality-control charts that remove noise shared by parallel streams do as well as the VAR bank at the same ARL?
+- **Charts** (`slicead.detectors.adjusted.AdjustedStreams`; evaluation in `slicead.eval.adjusted`):
+  - **MS** (multiple-stream; Mortell & Runger 1995, Epprecht et al. 2011): each standardised slice minus the mean of all slices;
+  - **RA** (regression adjustment; Hawkins 1991, 1993): each standardised slice minus its best linear prediction from the other slices at the same instant, weights learned on fault-free data;
+  - each series is whitened by its own AR(p), then two-sided CUSUMs (k = 0.5, equal shares, ARL 1000 windows). AR orders must be chosen per series: the MS series sum to zero, so a joint BIC (log determinant) is meaningless.
+- **Data:** nothing new simulated. Notebook 25's 81 and notebook 27's 18 shifted cases, notebook 20's 15 cases, and notebook 28's physical faults (exploratory). The per-slice and bank delays reproduce the saved ones exactly.
+- **Pre-registration:** M1–M6 in `results/29_shared_noise_baselines/preregistered.csv`, Dec 13, 2026, SHA-256 hashed before either chart ran on a shift or fault. **6 of 6 hold.** Not blind: the noise and the other detectors' results on these runs were known.
+- **Results** (delays in windows of 0.1 s):
+  - **RA matches the bank in Py5cheSim's WF L16 (M2):** 5.0–5.9 against 5.5–6.8 for 3-s shifts in one slice (ratio 0.87–0.92; all four intervals below 1).
+  - **RA matches it on our simulator (M4):** 0.90–1.07 times the bank's delay in 12 coupled cases; gains over per-slice 6.5–34×.
+  - **RA avoids the bank's loss without coupling (M5):** 0.77–1.05 times per-slice's delay in the 7 eligible cases of 18; 0.18–0.85 times the bank's in 13 eligible cases.
+  - **MS is weaker (M1, M3):** always slower than the bank in the coupled cases (1.3–26× at WF L16); 5.0–19× faster than per-slice on our simulator, but slower than per-slice at WF L16 on seeds 9–24. It needs every slice to follow the shared noise about equally. The memoryless version misses most shifts.
+  - **RA's blind spot (M6):** a fault with the shared noise's own pattern is found 8.5 and 22× later than by per-slice.
+  - **Not uniformly better than the bank:** 1.40× slower for a 10-s URLLC shift at WF L16 (seeds 1–8).
+  - **Physical faults:** RA behaves like the bank; SINR losses of 0.5–1 dB are still found in only 25–44% of onsets (the false-alarm level, see notebook 32).
+- **Post hoc:** RA's thresholds from seeds 1–8 give an ARL of 742 (WF) and 147 (RR) on seeds 9–24, no better than the others.
+- **Meaning:** the gain comes from using the other slices as a reference for shared noise, not from the VAR bank in particular. RA is the simple practical candidate, to be confirmed on fresh seeds. "Instantaneous correlation is not enough" holds for predicting the size of the gain, not for building the detector.
+
+### 30 – The regression-adjusted chart on fresh seeds and new loads (pre-registered)
+
+- **Question:** do RA and its pair with per-slice CUSUMs hold up on runs nobody had looked at, and does coupling measured without faults tell at new loads whether joint monitoring pays?
+- **The pair** (`slicead.eval.confirm.pair_detector`): alarm when RA or the per-slice CUSUMs do. Each part is divided by its stand-alone threshold, then one factor brings the pair to ARL 1000. It was chosen on seeds 1–24.
+- **Data:** 64 fault-free Py5cheSim runs of 610 s, seeds 26–41 (`configs/py5che_confirm.yaml`): WF and RR at 16 Mbit/s, and WF at 12 and 20 Mbit/s (new loads). Three shift patterns × three sizes, 14 onsets per run. Models and thresholds come from the same 16 runs.
+- **Pre-registration:** F1–F6 in `results/30_ra_confirmation/preregistered.csv`, Dec 13, 2026, SHA-256 hashed before the runs existed. The analysis was written and dry-run on old seeds before the batch finished. **4 hold, 1 fails, 1 is untested.**
+- **Results:**
+  - **F1, F2 hold:** for a shift in one slice at WF 16 Mbit/s, RA takes 0.85–0.89 and the pair 0.92–0.97 times the bank's delay; the pair takes 0.19–0.73 times per-slice's.
+  - **F3 fails:** for a shift that looks like the shared noise, the pair takes 1.56 times per-slice's delay at the smallest size (limit 1.35; 95% interval 1.08–2.58) and 1.08–1.10 times at the larger ones. RA alone takes 1.7–12.6 times.
+  - **F4 holds, at its minimum (4 of 5 eligible cases):** under RR the pair takes 0.85–1.00 times per-slice's delay. In one case the bank is faster (1.23).
+  - **F5 is untested:** G was 1.93 (12 Mbit/s) and 1.60 (20 Mbit/s), between the registered limits of 1.3 and 2.
+  - **F6 holds:** frozen models and thresholds from seeds 1–24 give the pair an ARL of 576 (WF) and 1500 (RR).
+- **Post hoc:**
+  - G is hard to measure: with 16 runs of 450 s its 95% interval is 1.1–2.9 at 20 Mbit/s and 1.7–3.5 at 12 Mbit/s. WF at 20 Mbit/s is a mixture: URLLC and mMTC move together in 3 of 16 runs (correlation 0.39–0.76) and not in the other 13 (at most 0.12), so one G describes neither regime.
+  - The pair was 3.9–10.9× faster than per-slice at both new loads at the smallest size. This is an observation, not a confirmed prediction. At 20 Mbit/s it also took 1.58 times the bank's delay in one case.
+  - F3 fails because of rare slow detections (6 of 224 onsets over 100 windows, against 4; medians 9 and 8).
+- **Meaning:** recommend the pair as the practical detector (a judgement made after the results: the design had no rule for "only F3 fails"). Whether fault-free G decides at new loads is still open (notebook 31 asks again).
+
+### 31 – Can fault-free data forecast when joint monitoring pays? (pre-registered)
+
+- **Question:** notebook 30's F5 again, without a band where nothing is predicted: forecast the gain itself from fault-free runs, then check it on other runs.
+- **Gain** = mean delay of per-slice CUSUMs / that of the pair (RA + per-slice). **Score** = its geometric mean over a shift in URLLC only and mMTC only, at 2 and 2.5 times the base size. *Pays* = at least 1.15.
+- **Data:** 144 fault-free Py5cheSim runs of 610 s (`configs/py5che_forecast.yaml`): WF and RR at 14 Mbit/s, the same with doubled mMTC traffic (M14), WF at 10 and 28 Mbit/s. Half A (seeds 42–53) gives the forecast, half B (54–65) the measurement.
+- **Order:** G1–G4 registered Dec 13, 2026 at 18:59, before any run. `python -m slicead.eval.forecast` runs half A, saves the forecasts (Dec 14, 08:09) and only then simulates half B. The laptop restarted in between; no half-B run existed before the restart.
+- **Mixture test** (half A): runs whose URLLC–mMTC correlation exceeds 0.3. At least 10 of 12 = coupled, 0 = uncoupled, otherwise mixed and not judged.
+
+| cell | coupled runs (A) | forecast | measured (95% interval) | base size: forecast, measured |
+|---|---|---|---|---|
+| WF L14 | 12 of 12 | 1.33 | 1.35 (1.31–1.38) | 3.5, 10.5 |
+| RR L14 | 0 | 1.01 | 0.99 (0.99–1.00) | 1.0, 1.0 |
+| WF M14 | 7 (mixed) | 1.11 | 1.09 (1.08–1.11) | 1.8, 4.4 |
+| RR M14 | 0 | 0.98 | 0.97 (0.97–0.98) | 1.4, 1.5 |
+| WF L10 | 12 of 12 | 1.08 | 1.19 (1.16–1.21) | 2.3, 1.8 |
+| WF L28 | 0 | 0.99 | 1.01 (1.01–1.01) | 1.1, 1.2 |
+
+- **G1–G3 (the forecast works) are untested:** they needed two judged cells forecast to pay; there was one (WF L14). Had they counted, G1 and G3 would have failed, both because of WF L10, and G2 would have held.
+- **G4 (the scheduler alone decides) holds on the L14 pair,** the only one judged (WF M14 is mixed).
+- **Observations, not confirmations:**
+  - all six scores are within 10% of the forecast, but five of the six are also within 1.2 times of "no gain";
+  - at the base size the forecast is off by up to about 3 times;
+  - the ordinary URLLC–mMTC correlation makes the yes/no call equally well (5 of 6 each; it misses WF M14, the forecast misses WF L10).
+- **Post hoc, two RR rows are dominated by bad runs.** In RR L14 one run (seed 64) has an mMTC backlog that raises the mMTC threshold until most mMTC shifts are missed; without it the score is still 0.99. In RR M14 the doubled mMTC traffic overloads that slice in 5 of 24 runs, so the mMTC half of the score says nothing.
+- **Meaning:** do not claim that fault-free data forecast the gain. As registered, no further batch is run for this question before the paper.
+
+### 32 – The recommended pair in our simulator and on physical faults (exploratory)
+
+- **Why:** the pair (RA + per-slice) had been tested only on shifts added to Py5cheSim delays. The runs here were already known; five expectations were saved first, all came out as stated. They are a consistency check and are not counted as registered predictions.
+- **Our simulator, 12 coupled cases:** 5.8–34 times faster than per-slice CUSUMs; 1.01–1.19 times RA's delay; 0.97–1.17 times the VAR bank's. Control: 0.90–1.02 times per-slice's delay.
+- **Sweep of 35 faults (default setting, the three delays):** mean 13.0 s, against 16.0 s (per-slice), 13.0 s (RA) and 12.8 s (bank); at most 1.12 times per-slice's delay in the 20 eligible cases. It misses slightly more capacity faults (82% against 93% found for the full gradual loss).
+- **Physical faults (Py5cheSim):** 0.48–1.08 times per-slice's delay; no clear gain or loss.
+- **Post hoc correction:** at an ARL of 100 s the detectors alarm within 100 s in 25–31% of the *fault-free* runs (28–40% over all starting points). So the 19–44% "found" at SINR −0.5 and −1 dB (nb 28, 29) is the false-alarm level: the practical detectors do no better than chance there. Low "found" shares elsewhere must be read against this level too.
+
 ---
 
 ## 7. Corrections made along the way (do not repeat the old claims)
@@ -505,6 +670,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 | "The coupled gain is 1/(1−ρ²)" | Incomplete (nb 02) | Depends on the fault shape: $d^\top S^{-1}d / \max_j d_j^2/S_{jj}$ |
 | "1/(1−R²_DC) predicts the realised gain" (nb 10–11) | **Refined** (nb 12–13, 15) | It is the long-delay limit. At the operating ARL, convert the long-run rates into delays (finite-ARL $G_{\text{fin}}$). That is an approximate rule (about ×2) that tends to over-predict, not a precise law (nb 15). |
 | nb 11's agreement in the default, high-load and new-mix settings | Partly coincidental (nb 12) | It was helped by the fixed-k per-slice baseline |
+| Practical detectors find 19–44% of small SINR faults (0.5–1 dB) within 100 s (nb 28–29) | **Misread** (nb 32) | That is the false-alarm level at ARL 100 s; no better than chance |
 | PCA beat the VAR bank on large faults because the VAR's innovations keep only part of the shift (nb 20, untested reading) | **Refuted** (nb 21) | The bank's search over 20 directions and its fixed k = 0.5; a matched VAR CUSUM beats PCA |
 
 ---
@@ -522,16 +688,23 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
   - Mai et al. 2024 (inter-slice interference localisation).
   - Neither is about quickest detection.
 - **Network-wide anomaly detection:** the PCA subspace method (Lakhina, Crovella & Diot 2004) also uses correlations across many network measurements, and its sensitivity has been studied (Ringberg et al. 2007). Notebook 20 tests it at the same ARL: it finds the same cancellation of shared slow noise on the latencies, but loses overall.
+- **Known results that some of our findings restate** (claim-by-claim search, Dec 13, 2026):
+  - *Subtracting a component shared by all streams* to detect a shift in one stream is the multiple-stream-process idea (Mortell & Runger 1995; Epprecht, Barbosa & Simões 2011). Run as a baseline in notebook 29.
+  - *The long-run information rate* is known for one AR(p) stream: $S^2(1-\sum\beta_i)^2/(2\sigma^2)$ (Tartakovsky, arXiv:1510.03827, Example 5.1). Our VAR version is a direct extension.
+  - *The onset burst* of a whitened step (notebooks 21, 25–27) is known in quality control as forecast recovery or the fault signature (Superville & Adams 1994; Apley & Shi 1999; formula in Larsen et al., arXiv:1907.05453).
+  - *Removing the shared part of slice delays* was done on fixed batches by Mai et al. (arXiv:2412.01584), to find misbehaving slices.
+  - *Correlated path delays* are used to find shared bottlenecks (Rubenstein, Kurose & Towsley 2002; Kim et al. 2004).
 - **What we have *not* found in targeted searches** (which cannot prove absence):
   - a slicing paper showing that slice KPIs are only moderately correlated instant by instant but about 95% coherent at low frequency;
   - one showing that the value of coupling for sustained faults follows the zero-frequency information rates at the operating ARL.
-- **A systematic literature search and full-text reading are still needed before any novelty claim.**
+- **So the candidate contribution is the networking result, not the statistics:** when joint monitoring of slices pays off, which schedulers make it pay off, and how to predict it from fault-free data or the configuration.
+- **Still needed before any novelty claim:** searches in IEEE Xplore, Scopus and Google Scholar, citation chasing, and full-text reading. Several of the papers above were read only in part or as abstracts.
 
 ---
 
 ## 9. Current claim (what a paper could say, with caveats)
 
-> Under shared-resource slicing, slice KPIs are only moderately correlated at any instant (R² ≈ 0.3–0.8 across settings) but strongly coherent at low frequency (R²_DC ≈ 0.93–0.98), because slices share slow noise from traffic bursts and capacity drift. For sustained faults local to one slice, a CUSUM on jointly whitened (VAR) slices is 6–33× faster than per-slice CUSUM at the same false-alarm rate in every simulated setting with shared slow noise, and gives no gain where there is none. The gain is predicted by the zero-frequency information rates converted into delays at the operating ARL. It grows with the false-alarm interval towards the ratio of rates, as confirmed by a pre-registered ARL sweep. Instantaneous-correlation reasoning underestimates it by about an order of magnitude.
+> Under shared-resource slicing, slice KPIs are only moderately correlated at any instant (R² ≈ 0.3–0.8 across settings) but strongly coherent at low frequency (R²_DC ≈ 0.93–0.98), because slices share slow noise from traffic bursts and capacity drift. For sustained faults local to one slice, a CUSUM that uses the other slices as a noise reference (a jointly whitened VAR bank, or a simple regression-adjusted chart) is 6–34× faster than per-slice CUSUM at the same false-alarm rate in every setting of our simulator with shared slow noise, and gives no gain where there is none. In an independent simulator (Py5cheSim) the gain is also clear for small shifts but falls to about 1.1–1.4 for shifts 2–2.5 times larger (notebook 31). The gain is predicted by the zero-frequency information rates converted into delays at the operating ARL. It grows with the false-alarm interval towards the ratio of rates, as confirmed by a pre-registered ARL sweep. Instantaneous-correlation reasoning underestimates it by about an order of magnitude.
 
 **Caveats:**
 - simulation with illustrative parameters. Three independent checks bound where the shared slow noise exists:
@@ -543,9 +716,16 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 - the theory-matching experiments (nb 12–13) use oracle detectors that know the fault;
 - practical detectors also pay for not knowing the fault (fixed k, candidate search);
 - the estimate of the long-delay limit is uncertain (Bartlett vs VAR-implied);
-- the finite-ARL prediction is weakest at very small ARLs;
+- the finite-ARL prediction is weakest at very small ARLs. On Py5cheSim's recorded noise (nb 25) it got the pattern right but underestimated the gain at 10 s by 2.7–4.2×. Post hoc, the cause is the rates (the detectors' own models see more slow noise than a 5-s Bartlett estimate) and the onset burst of a whitened step;
+  a corrected rule that simulates the burst and uses the models' own rates predicts all 36 matched delays on 16 fresh seeds within ×2 (nb 27), though it is optimistic (median ×1.4);
+- where there is no coupling, the VAR bank can be slower than per-slice CUSUMs for short shifts (nb 25: median 0.84, down to 0.22), so a joint detector is not free. The combined detector (per-slice ∪ bank) keeps the coupled gain but only partly removes this loss (nb 26: down to 0.36), because its slightly higher thresholds miss more onsets during the short burst a whitened step makes;
 - **shared faults (capacity drops) gain nothing from coupling** and remain hard;
+- **physical faults injected inside Py5cheSim (nb 28) are harder than added shifts:** the scheduler moves a URLLC SINR fault into eMBB under WF; the matched joint gain (about 2.2) is not captured by practical detectors; small SINR faults (0.5–1 dB) are found no more often than by chance (alarms are at the false-alarm level, nb 32); and fault effects are very uneven across seeds (a few collapse, most barely move). Choosing the detector from fault-free G_DC worked in all 3 eligible cases;
 - the URLLC loss burst needs a count model;
+- **no special detector is needed:** Hawkins' regression-adjusted chart (1991) matches the VAR bank in the coupled cases and avoids its loss elsewhere (nb 29, on data already used). It misses faults that look like the shared noise. On fresh seeds (nb 30) it holds up, and pairing it with per-slice CUSUMs removes most of that weakness (1.56 times per-slice's delay at worst, against 12.6 for RA alone);
+- **forecasting from fault-free data whether joint monitoring pays at new loads is untested, after two attempts:** in nb 30 both new loads fell where nothing was predicted; in nb 31 only one judged cell was forecast to pay, and two were needed. G_DC itself is uncertain by a factor of 2 or more from 16 runs of 450 s. An ordinary correlation made the yes/no call as well as our forecast (nb 31, 5 of 6 each);
+- **with identical traffic the scheduler decides** (nb 31, one pair at 14 Mbit/s: gain 1.35 under WF, 0.99 under RR, for shifts of 2–2.5 times the base size);
+- **one bad fault-free run can ruin a threshold** (nb 31, RR at 14 Mbit/s): calibration data need screening;
 - the shared-noise cancellation is not exclusive to our detectors. The classic PCA subspace method finds it on the latencies too (notebook 20). It loses overall at the same ARL, but it beat the VAR bank on the largest faults.
 
 ---
@@ -556,16 +736,22 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 - **Layout:**
   ```
   configs/            sim_default.yaml, sim_{high_load,new_mix,light_load,control}.yaml, faults.yaml,
-                      py5che_coherence.yaml (notebook 24's runs)
+                      py5che_coherence.yaml (notebook 24's runs), py5che_detection.yaml (notebook 25),
+                      py5che_faults.yaml (notebooks 27-28), py5che_faults_pilot{,2}.yaml (pilots),
+                      py5che_confirm.yaml (notebook 30), py5che_forecast.yaml (notebook 31)
   src/slicead/sim/        simulator, configs, faults
   src/slicead/detectors/  online detectors (online.py), stream models (preprocess.py)
-  src/slicead/eval/       calibration and delay metrics
+  src/slicead/eval/       calibration and delay metrics; injected.py: known shifts on recorded noise and the corrected delay rule (notebooks 25-27);
+                          faults.py: fitting and evaluating detectors on physical faults (notebook 28)
+                          adjusted.py: the two shared-noise charts of notebook 29 (with detectors/adjusted.py)
+                          confirm.py: the RA + per-slice pair and notebook 30's comparison
+                          forecast.py: forecast of the joint gain from fault-free runs, and notebook 31's batch
   src/slicead/theory.py   closed-form coupling theory (notebook 19) and the finite-ARL rule
-  src/slicead/py5che.py   water-filling scheduler, logging and batch runner for Py5cheSim (notebook 24)
-  notebooks/          01-24 (Section 6)
+  src/slicead/py5che.py   water-filling scheduler, fault injection, logging and batch runner for Py5cheSim (notebooks 24, 28)
+  notebooks/          01-32 (Section 6)
   data/external/      external datasets and Py5cheSim, fetched separately (not committed; README, "External data")
   demo/               Streamlit app, prepare.py, calibration.json
-  tests/              pytest suite (635 tests; 559 in test_py5che.py, mostly randomised checks of the water-filling)
+  tests/              pytest suite (689 tests; 564 in test_py5che.py, mostly randomised checks of the water-filling)
   report/             figures/ and tables/ written by the notebooks (created on first run; not committed)
   results/            notebook outputs (gitignored)
   ```
@@ -587,6 +773,11 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
   - notebooks 11 and 12 take about 15–30 min;
   - notebook 13 takes about 25 min with three parallel jobs, or about 1 h sequentially.
   - notebook 24 needs 72 Py5cheSim runs first: about 4 h on six processes (`python -m slicead.py5che`; README, "External data"). Finished runs are skipped, so an interrupted batch resumes. The notebook itself then takes about 6 min.
+  - notebook 25 caches its delays in `results/25_py5che_detection/computed/` (computing them took about 2 min on six processes, plus about 2 min for the synthetic check); from the cache it runs in about 1 min.
+  - notebook 26 computes its 9 cells in about 1 min on six processes (cached in `results/26_py5che_combined/computed/`).
+  - notebooks 27-28 need 192 Py5cheSim runs first (`python -m slicead.py5che configs/py5che_faults.yaml`): about 11 h on six processes. Notebook 27 then takes about 4 min, notebook 28 about 5 min and notebook 29 about 15 min the first time; both cache their delays in `computed/`.
+  - notebook 30 needs 64 Py5cheSim runs first (`python -m slicead.py5che configs/py5che_confirm.yaml`): about 5 h on six processes. The notebook then takes about 4 min, less once its delays are cached.
+  - notebook 31 needs 144 Py5cheSim runs first (`python -m slicead.eval.forecast configs/py5che_forecast.yaml data/external/py5chesim results/31_coupling_forecast 6`): about 9–10 h of computing on six processes. The notebook then takes a few minutes.
   - Keep the laptop awake: a sleep killed one run.
 
 ---
@@ -594,8 +785,10 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 ## 11. What is not done yet (and next steps)
 
 **Not done:**
+- **A confirmed rule for when joint monitoring pays at new loads.** Two pre-registered attempts ended untested (notebook 30, F5; notebook 31, G1–G3). A third would need several settings already known to be coupled and to gain clearly, and screening of bad fault-free runs. It is not planned before the paper.
 - **Further ML baselines** (autoencoders, sequence models) at the same ARL. Isolation Forest (notebook 16) and the PCA subspace method (notebook 20) are done.
-- **Detection on independent data.** Notebooks 22–24 measure the shared slow noise but inject no faults. The next stage is faults in Py5cheSim, pre-registered separately, analysed after 154.2 s. It would test detection where the slices do and do not share slow noise.
+- **A robust oracle for physical faults.** Notebook 28's matched-to-mean oracle breaks when a fault hits a few seeds hard; a per-seed or median-signature oracle is needed, pre-registered.
+- **Thresholds that carry over between seeds** (notebook 27, C4): calibration data that cover the seed-to-seed congestion regimes.
 - **Real traces where slices share radio resources.** Candidates: the O-RAN `ue.csv` dataset used by Azkaei et al.; the commercial-traffic twinning dataset (arXiv:2409.16217; PRB-partitioned, but with real traffic and per-packet latency).
 - **A count-based detector** for loss (the URLLC loss burst).
 - **Shared-fault detection,** which needs information that separates capacity from load.
@@ -604,9 +797,9 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 **Next steps, roughly in order of value for a paper:**
 1. **Finite-ARL analysis for practical, non-oracle detectors** (bank with a fixed reference and candidate search).
 2. **Further ML baselines** (autoencoders, sequence models) at the same ARL; Isolation Forest (notebook 16) and the PCA subspace method (notebook 20) are done.
-3. **Systematic prior-art search** and full-text reading of the closest papers.
+3. **Finish the prior-art check:** library databases, citation chasing and full-text reading (a claim-by-claim web search was done on Dec 13, 2026; Section 8). The multiple-stream and regression-adjusted baselines are done (notebook 29), and the regression-adjusted chart is confirmed on fresh seeds (notebook 30).
 4. **The paper draft** (Dec–Feb).
-5. **Validation beyond our simulator:** notebooks 22–24 show where slices share slow noise: none with hard partitioning, little with one shared scheduler and independent users, and a lot where a work-conserving scheduler passes on a busy, unsaturated slice's spare capacity. Still needed: faults on independent data (Py5cheSim stage 2) and real traces.
+5. **Validation beyond our simulator:** notebooks 22–24 show where slices share slow noise: none with hard partitioning, little with one shared scheduler and independent users, and a lot where a work-conserving scheduler passes on a busy, unsaturated slice's spare capacity. Still needed: real traces (physical faults in Py5cheSim: notebook 28).
 
 *Done since the first version of this list:* the VAR bank inside the combined detector and the demo (notebook 14); a public GitHub repository.
 
@@ -653,6 +846,19 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
   - M. Sebnat, A. A. El Alami, H. Garmani, M. Baslam, *A RAN-level network slicing dataset with SLA-aware feasibility semantics*, Data in Brief 69 (2026) 113406, doi:10.1016/j.dib.2026.113406; data on Zenodo, doi:10.5281/zenodo.21935823 (CC-BY-4.0). Details from the Zenodo and journal pages; the author list is not yet checked against the article. Used in notebook 23.
 - **Simulator (its README and code read; the article not read):**
   - G. Pereyra, L. Inglés, C. Rattaro, P. Belzarena, the Py5cheSim article, CLEI Electronic Journal, 2022 (title, volume and pages not checked); code github.com/ClaudinaRattaro/Py5cheSim (GPL-3.0; commit 1b757ffc). It is based on G. Pereyra's Master's thesis, *Scheduling in 5G networks: developing a 5G cell capacity simulator*, Universidad de la República (Uruguay), 2021. Used in notebook 24.
+
+- **Added Dec 13, 2026 (opened, most only in part):**
+  - A. G. Tartakovsky, *On asymptotic optimality in sequential changepoint detection: non-iid case*, arXiv:1510.03827.
+  - H. Zhang, N. Rodosthenous, O. Hadjiliadis, *Robustness of the N-CUSUM stopping rule in a Wiener disorder problem*, Ann. Appl. Probab. 25(6) (2015) 3405–3433, doi:10.1214/14-AAP1078.
+  - J. S. Larsen, A. Stockmarr, B. K. Ersbøll, M. Kulahci, *Model based level shift detection in autocorrelated data streams using a moving window*, arXiv:1907.05453.
+  - E. K. Epprecht, L. F. M. Barbosa, B. F. T. Simões, *SPC of multiple stream processes: a chart for enhanced detection of shifts in one stream*, Production 21(2) (2011) 242–253, doi:10.1590/S0103-65132011005000022.
+  - P. Nikolaidis, J. Baras, *Robust resource sharing in network slicing via hypothesis testing*, arXiv:2404.18254.
+  - A. Andersson et al., *Hybrid monitoring for early fault detection in cloud-native 5G systems*, arXiv:2609.12649.
+- **Added Dec 13, 2026 (records or abstracts only):**
+  - R. R. Mortell, G. C. Runger, *Statistical process control of multiple stream processes*, J. Quality Technology 27(1) (1995) 1–12, doi:10.1080/00224065.1995.11979554.
+  - C. R. Superville, B. M. Adams, *An evaluation of forecast-based quality control schemes*, Commun. Statist. Simul. Comput. 23(3) (1994) 645–661.
+  - D. W. Apley, J. Shi, *The GLRT for statistical process control of autocorrelated processes*, IIE Transactions 31(12) (1999) 1123–1134.
+  - D. Rubenstein, J. Kurose, D. Towsley, *Detecting shared congestion of flows via end-to-end measurement*, IEEE/ACM Trans. Networking 10(3) (2002) 381–395.
 
 *Not confirmed (do not cite):* a "Biometrika heavy-tailed factor change detection 2025/2026" paper and "Qiu et al. 2018 Technometrics nonparametric multivariate CUSUM". Both appeared in an AI-generated literature review and could not be found.
 

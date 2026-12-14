@@ -15,6 +15,9 @@ and pass its folder as `py5che_dir`; none of its files are changed. This module 
 * Common random numbers. Link-error draws get their own random stream, so for a given seed the
   traffic and the channels are identical under every scheduler.
 * KPIs per slice and per window, one CSV per run, plus a JSON file with the run's checks.
+* Faults (`spec["faults"]`), applied at a set time by a SimPy process: a drop of one slice's SINR, a drop of
+  the cell's PRBs, or a cut of one slice's WF weight. The fault process draws no random numbers, so a faulty
+  run and the fault-free run of the same seed have identical traffic and channel draws (`apply_fault`).
 
 Units: Py5cheSim counts each slice's PRBs in the slice's own numerology. A "reference PRB" here is a
 15 kHz PRB for 1 ms. A slice with subcarrier spacing 15*2^mu kHz and k PRBs holds k*2^mu reference
@@ -42,7 +45,9 @@ RUN_DEFAULTS = {
     "granularity_ms": 1.0,   # inter-slice scheduling period
     "window_ms": 100.0,      # KPI window
     "wf_demand": "bytes",    # WF only: how a slice's demand is counted ('bytes' or 'rr', see WaterFillScheduler)
+    "faults": (),            # list of {kind, t_ms, size, slice}; see apply_fault
 }
+FAULT_KINDS = ("sinr", "capacity", "weight")
 SLICE_DEFAULTS = {"sinr": "D30", "intra": "RR", "weight": 1.0}
 CSV_COLUMNS = ("t_ms", "slice", "prb_ref", "backlog_bytes", "backlog_pkts", "offered_bytes",
                "gen_pkts", "drop_pkts", "deliv_pkts", "deliv_bytes", "tb_bytes",
@@ -209,6 +214,58 @@ def _waterfill_class(base):
     return WaterFillScheduler
 
 
+# ---------------------------------------------------------------- faults
+
+def check_fault(f, labels, scheduler):
+    """Raise ValueError unless `f` is a valid fault for a run with slice `labels` and `scheduler`."""
+    kind = f.get("kind")
+    if kind not in FAULT_KINDS:
+        raise ValueError(f"fault kind must be one of {FAULT_KINDS}, got {kind!r}")
+    if not float(f.get("t_ms", -1)) >= 0:
+        raise ValueError(f"fault needs t_ms >= 0: {f}")
+    size = float(f["size"])
+    if kind in ("sinr", "weight") and f.get("slice") not in labels:
+        raise ValueError(f"{kind} fault needs a slice among {labels}: {f}")
+    if kind == "sinr" and size < 0:
+        raise ValueError(f"sinr fault size is a drop in dB (>= 0): {f}")
+    if kind in ("capacity", "weight") and not 0 <= size < 1:
+        raise ValueError(f"{kind} fault size is a fraction removed, in [0, 1): {f}")
+    if kind == "weight" and scheduler != "WF":
+        raise ValueError("a weight fault needs the WF scheduler")
+
+
+def apply_fault(f, inter, groups):
+    """Apply fault `f` now. Returns a dict describing what changed.
+
+    - sinr: every UE of slice f['slice'] loses f['size'] dB of SINR (DL link quality). Py5cheSim's SINR random
+      walk then continues from the lowered value, with the same draws as without the fault.
+    - capacity: the cell's reference PRBs shrink by the fraction f['size'] (rounded to whole PRBs). Py5cheSim's
+      RR and RRp and our WF all share `InterSliceScheduler.PRBs`, so the same fault applies under every scheduler.
+    - weight: (WF only) slice f['slice']'s water-filling weight is cut by the fraction f['size'].
+    """
+    kind, size = f["kind"], float(f["size"])
+    if kind == "sinr":
+        g = next(g for g in groups if g.label == f["slice"])
+        for ue in g.usersDL:
+            ue.radioLinks.linkQuality -= size
+        return {"ues": len(g.usersDL)}
+    if kind == "capacity":
+        before = inter.PRBs
+        inter.PRBs = int(round(before * (1.0 - size)))
+        return {"prbs_before": before, "prbs_after": inter.PRBs}
+    w = inter.weights.get(f["slice"], 1.0)
+    inter.weights[f["slice"]] = w * (1.0 - size)
+    return {"weight_before": w, "weight_after": inter.weights[f["slice"]]}
+
+
+def _fault_process(env, inter, groups, faults, log):
+    """SimPy process applying `faults` in time order. Draws no random numbers."""
+    for f in sorted(faults, key=lambda f: float(f["t_ms"])):
+        if float(f["t_ms"]) > env.now:
+            yield env.timeout(float(f["t_ms"]) - env.now)
+        log.append({**f, "applied_ms": env.now, **apply_fault(f, inter, groups)})
+
+
 # ---------------------------------------------------------------- instrumentation
 
 def _install_hooks(mods, groups, env, seed):
@@ -343,6 +400,9 @@ def _simulate(mods, spec):
     sched = spec["scheduler"]
     if sched not in SCHEDULERS:
         raise ValueError(f"scheduler must be one of {SCHEDULERS}, got {sched!r}")
+    faults = list(spec.get("faults") or ())
+    for f in faults:
+        check_fault(f, [s["label"] for s in spec["slices"]], sched)
     random.seed(spec["seed"])
     env = simpy.Environment()
     gr = spec["granularity_ms"]
@@ -376,6 +436,9 @@ def _simulate(mods, spec):
     rows = []
     check = {"max_ref_prbs": 0, "delivered": {g.label: 0 for g in groups}}
     env.process(_logger(env, cell, groups, sinks, spec["window_ms"], t_end, rows, check))
+    fault_log = []
+    if faults:  # no extra process at all in a fault-free run
+        env.process(_fault_process(env, inter, groups, faults, fault_log))
     t0 = time.perf_counter()
     env.run(until=t_end + 0.5)  # the last window closes at t_end
     wall = time.perf_counter() - t0
@@ -390,7 +453,7 @@ def _simulate(mods, spec):
                     "in_app_buffer": in_app, "unaccounted": gen - drop - deliv - pend - in_app,
                     "ref_prbs_cell": inter.PRBs}
     return rows, {"wall_s": wall, "max_ref_prbs": check["max_ref_prbs"], "cell_ref_prbs": inter.PRBs,
-                  "packets": acct}
+                  "packets": acct, "faults_applied": fault_log}
 
 
 # ---------------------------------------------------------------- running
@@ -477,6 +540,29 @@ def design_jobs(cfg, out_dir):
     return jobs
 
 
+def fault_design_jobs(cfg, out_dir):
+    """Like design_jobs, for fault experiments. `cfg` also holds fault_t_ms and faults {name: [fault, ...]}
+    (each fault without t_ms; an empty list is the fault-free run), and optionally cells: [[load, scheduler],
+    ...] to run only those cells, and t_end_ms_by_fault {name: t_end_ms}. CSVs are named
+    <load>_<scheduler>_<fault>_s<seed>.csv."""
+    base = {k: cfg[k] for k in RUN_DEFAULTS if k in cfg and k != "faults"}
+    cells = [tuple(c) for c in cfg.get("cells", [])]
+    ends = cfg.get("t_end_ms_by_fault", {})
+    jobs = []
+    for seed in cfg["seeds"]:
+        for load, over in cfg["loads"].items():
+            slices = [{**s, **over.get(s["label"], {})} for s in cfg["slices"]]
+            for name, sched in cfg["schedulers"].items():
+                if cells and (load, name) not in cells:
+                    continue
+                for fname, fl in cfg["faults"].items():
+                    faults = [{**f, "t_ms": cfg["fault_t_ms"]} for f in fl]
+                    spec = {**base, **sched, "seed": seed, "t_end_ms": ends.get(fname, cfg["t_end_ms"]),
+                            "slices": slices, "faults": faults}
+                    jobs.append((spec, os.path.join(out_dir, f"{load}_{name}_{fname}_s{seed}.csv")))
+    return jobs
+
+
 def main(argv=None):
     """python -m slicead.py5che <design.yaml> <Py5cheSim folder> <output folder> [processes] [--list]"""
     import argparse
@@ -492,7 +578,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     with open(a.design, encoding="utf-8") as fh:
         cfg = yaml.safe_load(fh)
-    jobs = design_jobs(cfg, a.out_dir)
+    jobs = fault_design_jobs(cfg, a.out_dir) if "faults" in cfg else design_jobs(cfg, a.out_dir)
     if a.list:
         for spec, out_csv in jobs:
             print(os.path.basename(out_csv), json.dumps({k: v for k, v in spec.items() if k != "slices"}),

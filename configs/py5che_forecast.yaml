@@ -1,0 +1,25 @@
+# Notebook 31: fresh fault-free Py5cheSim runs to test whether fault-free data forecast when joint monitoring pays.
+# Fixed on 13 December 2026, before any run of these seeds or loads. Known shifts are added afterwards; no physical faults.
+# Run with:  python -m slicead.eval.forecast configs/py5che_forecast.yaml <Py5cheSim folder> results/31_coupling_forecast 6
+# That runs half A, saves the forecasts and their hash, and only then starts half B. Finished runs are skipped.
+# Seeds 42-65 are new (1-24 in notebooks 24-29, 25 a pilot, 26-41 in notebook 30). About 10, 14 and 28 Mbit/s of eMBB; M14 doubles mMTC.
+
+t_end_ms: 610000
+fault_t_ms: 200000
+half_a: [42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53]
+half_b: [54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65]
+cells: [[L14, WF], [L14, RR], [M14, WF], [M14, RR], [L10, WF], [L28, WF]]
+schedulers:
+  RR: {scheduler: RR}
+  WF: {scheduler: WF}
+loads:
+  L10: {eMBB: {iat_ms: 4.8}}
+  L14: {eMBB: {iat_ms: 3.4}}
+  L28: {eMBB: {iat_ms: 1.7}}
+  M14: {eMBB: {iat_ms: 3.4}, mMTC: {iat_ms: 5.0}}
+slices:
+  - {label: eMBB, n_ues: 4, pkt_bytes: 1500, iat_ms: 3.0, delay_ms: 20}
+  - {label: URLLC, n_ues: 4, pkt_bytes: 200, iat_ms: 2.0, delay_ms: 5}
+  - {label: mMTC, n_ues: 8, pkt_bytes: 300, iat_ms: 10.0, delay_ms: 20}
+faults:
+  none: []

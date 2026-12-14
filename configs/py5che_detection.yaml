@@ -1,0 +1,32 @@
+# Notebook 25: in Py5cheSim, is joint detection faster where the slices share slow noise, and by as much as theory
+# predicts? Known shifts are added to notebook 24's fault-free runs; no new simulation.
+# Fixed on 11 December 2026 after fault-free checks only, before any detector ran on shifted data.
+
+runs_dir: results/24_py5che_coherence/runs   # notebook 24's 72 runs (python -m slicead.py5che configs/py5che_coherence.yaml ...)
+t_min_ms: 160000          # analyse only t > 160 s: Py5cheSim's timing artifact is off between 154.2 and 616.8 s
+seeds: [1, 2, 3, 4, 5, 6, 7, 8]
+# Primary: models and thresholds from the cell's 8 fault-free runs, to which the shifts are then added.
+# Secondary (the draft's cross-fitting): models fitted on one half, tested on the other, then the halves swap.
+halves:
+  A: {train: [1, 2, 3, 4], test: [5, 6, 7, 8]}
+  B: {train: [5, 6, 7, 8], test: [1, 2, 3, 4]}
+loads: [L16, L24, L32]
+schedulers: [RR, RRp, WF]
+slices: [eMBB, URLLC, mMTC]     # monitored metric: delay_mean_ms, one value per 100-ms window
+
+target_arl_windows: 1000  # false alarms: one per 100 s on average, for every detector
+onsets_windows: {first: 100, step: 250, last: 3350}   # 14 zero-start onsets per run (every 25 s)
+horizon_windows: 1000     # 100 s after each onset; a miss counts as the horizon in the mean delay
+long_run_lag: 50          # Bartlett lag (5 s) for the long-run covariance, as in notebook 24
+max_ar_order: 30          # AR(p) per slice and VAR(p) over the slices, order by BIC up to 3 s
+
+directions:               # shift patterns, in ms of mean delay
+  - URLLC only
+  - mMTC only
+  - URLLC with the noise pattern   # the URLLC column of the long-run covariance: a URLLC rise with the co-movement
+                                   # that the noise itself shows (coupling cannot help: G_DC = 1 exactly)
+sizes_windows: {"3 s": 30, "10 s": 100, "30 s": 300}  # Siegmund delay of the matched best single slice at ARL 1000
+
+baselines:
+  run: each run's own fault-free mean removed (primary; as notebook 24's estimator)
+  pooled: one mean for all the runs a model is fitted on (secondary)
