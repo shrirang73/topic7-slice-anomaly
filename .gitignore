@@ -8,8 +8,18 @@ __pycache__/
 # Notebooks
 .ipynb_checkpoints/
 
-# Outputs: regenerate with the experiment scripts
-results/
+# Outputs: regenerate with the experiment scripts. Kept: the registered predictions, their outcomes and the
+# design notes whose hashes the predictions record (the notebooks check these hashes byte for byte).
+results/**
+!results/*/
+!results/*/preregistered*.csv
+!results/*/prediction_outcomes.csv
+!results/*/prediction_checks.csv
+!results/19_h_theory/checks.csv
+!results/32_pair_check/expectation_checks.csv
+!results/*/design_as_registered.md
+!results/30_ra_confirmation/design/
+!results/30_ra_confirmation/design/*
 
 # Private, kept on this laptop only: the LaTeX write-up (its own local git repository) and working notes
 report/

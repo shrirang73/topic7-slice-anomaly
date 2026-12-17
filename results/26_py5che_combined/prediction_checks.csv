@@ -1,0 +1,5 @@
+id,holds,detail
+B1,False,11 of 16 eligible 3-s cases with cost at most 1.4 (range 0.97-2.77)
+B2,True,2 of 2 eligible 10-s and 30-s cases with cost at most 1.75 (range 1.10-1.21)
+B3,True,"4 of 4 at least 2 (8.99, 3.23, 12.27, 2.30)"
+B4,False,"3 of 6 in 0.8-1.25 (0.36, 0.85, 0.74, 0.65, 1.04, 0.91)"

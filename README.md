@@ -152,7 +152,7 @@ data/           external datasets (not committed; see External data)
 demo/           Streamlit app, calibration script and calibration.json
 tests/          pytest suite
 docs/           project_reference.md
-results/        generated outputs (not committed)
+results/        generated outputs (not committed, except the registered predictions, their outcomes and the design notes they hash)
 report/         figures/ and tables/ written by the notebooks (not committed; created when a notebook runs)
 ```
 

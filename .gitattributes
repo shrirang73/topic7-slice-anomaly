@@ -1,0 +1,8 @@
+# Check out every text file with LF line endings, on every system: several notebooks check
+# SHA-256 hashes of code and config files byte for byte.
+* text=auto eol=lf
+# Registered predictions and design notes are kept exactly as they were saved (some have CRLF endings).
+results/** -text
+*.png binary
+*.pdf binary
+*.gz binary

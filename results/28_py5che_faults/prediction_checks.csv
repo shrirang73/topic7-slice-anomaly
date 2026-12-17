@@ -1,0 +1,8 @@
+id,holds,detail
+P1,False,"SINR -1 dB: WF/RR = 1.29, SINR -2 dB: WF/RR = 0.04"
+P2,True,"matched SINR -1 dB 2.17, SINR -2 dB 2.20; practical SINR -1 dB 0.97 (not eligible), SINR -2 dB 0.93 (not eligible)"
+P3,False,"SINR -0.5 dB 1.12 (not eligible), SINR -1 dB 1.04 (not eligible), SINR -2 dB 1.08 (not eligible)"
+P4,False,"capacity -10% 0.92 (not eligible), capacity -20% 2.08"
+P5,True,"3 of 3 eligible cases within 1.25x: WF capacity -20% 1.00, RR capacity -10% 1.00, RR capacity -20% 1.00"
+P6,False,"7 of 24 within x2 (29%); ratios 1.28-882.38, median 4.02"
+P7,True,"found >= 90% in 3 of 10 fault cases with k = 0.25, 3 with k = 0.5"

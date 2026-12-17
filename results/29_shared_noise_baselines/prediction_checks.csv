@@ -1,0 +1,7 @@
+id,outcome,detail
+M1,holds,"MS slower than the VAR bank in 4 of 4 eligible cases (of 4); ratios 1.28-26.46, median 3.79"
+M2,holds,"RA at most 1.25x the VAR bank's delay in 4 of 4 eligible cases (of 4); ratios 0.87-0.92, median 0.88"
+M3,holds,"MS faster than per-slice in 12 and slower than the VAR bank in 12 of 12 coupled cases (gain 5.0-19.0, median 7.8)"
+M4,holds,"RA at most 1.25x the VAR bank's delay in 12 of 12 coupled cases (ratios 0.90-1.07, median 0.98)"
+M5,holds,"RA at most 1.25x per-slice's delay in 7 of 7 eligible cases (of 18); ratios 0.77-1.05, median 0.96"
+M6,holds,"RA at least 2x slower than per-slice in 2 of 2 eligible cases (of 2); ratios 8.49-22.29, median 15.39"

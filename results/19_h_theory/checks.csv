@@ -1,0 +1,5 @@
+prediction,holds,detail
+R1,True,"predicted / measured: mean 0.999-1.002, variance 1.02-1.16, long-run variance 0.97-1.09; all three in range in 8 of 8 settings"
+R2,True,"predicted / measured own noise: URLLC 0.96-0.99, mMTC 0.95-1.02; both within ±10% in 8 of 8"
+R3,True,predicted / measured gain 0.89-1.16; within ±20% in 8 of 8
+R4,True,"capacity spread 0.05: predicted -58%, measured -57%; capacity spread 0.15: predicted +105%, measured +105%; capacity 90 Mbit/s: predicted +3%, measured -9%; capacity 120 Mbit/s: predicted -11%, measured -9%; eMBB OFF rate ×2: predicted -16%, measured -18%; eMBB ON/OFF 100/400 ms: predicted -18%, measured -6%; weights 0.6/0.25/0.15: predicted +7%, measured +12%; 200-slot windows: predicted -1%, measured -9%"

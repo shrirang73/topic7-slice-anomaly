@@ -1,0 +1,5 @@
+id,holds,detail
+C1,True,"36 of 36 within x2 of the corrected rule (100%); ratios 1.00-1.78, median 1.41"
+C2,True,"17 of 36 within x2 of the registered rule (47%); ratios 0.28-5.12, median 1.64"
+C3,True,"6 of 6 within x1.5: URLLC 10 s: 3.74 vs 4.05, URLLC 3 s: 1.97 vs 2.11, URLLC 30 s: 1.46 vs 1.72, mMTC 10 s: 4.07 vs 3.92, mMTC 3 s: 2.07 vs 2.24, mMTC 30 s: 1.54 vs 1.81"
+C4,False,"4 of 6 detector-cell pairs within x2 of ARL 1000: WF L16 per-slice AR(p) 935, WF L16 per-slice AR(1) 1532, WF L16 VAR bank 533, RR L16 per-slice AR(p) 147, RR L16 per-slice AR(1) 526, RR L16 VAR bank 138"

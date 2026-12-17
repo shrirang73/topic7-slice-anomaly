@@ -1,0 +1,5 @@
+id,outcome,detail
+G1,untested,"4 right calls; 5 judged cells, 1 forecast to pay"
+G2,untested,"5 within 1.2 times; mean log error 0.031, always 1 0.102; 5 judged cells, 1 forecast to pay"
+G3,untested,"4 cells as stated; 5 judged cells, 1 forecast to pay"
+G4,holds,1 of 1 judged WF/RR pairs

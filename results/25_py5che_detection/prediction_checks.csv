@@ -1,0 +1,6 @@
+id,holds,detail
+A1,False,58 of 60 eligible cases within x2 of G_fin (ratio 0.83-4.18); 21 of 81 cases not eligible
+A2,True,"(a) WF L16: 4 of 4 at least 2 (2.97-12.89); (b) other cells: 48 of 48 at most 1.5 (largest 1.41, ['RRp', 'L16', 'mMTC only', '10 s'])"
+A3,False,"(a) WF L16: 2 eligible, gains [9.53, 13.21]; (b) RR, RRp, WF L32: 2 of 6 eligible in 0.8-1.25 (range 0.22-0.95)"
+A4,True,matched: 12 of 12 eligible at most 1.33 (largest 1.03); practical: 0 of 0 eligible at most 1.25 (largest nan)
+A5,True,"URLLC only: 10 s 8.05, 30 s 2.20; mMTC only: 10 s 12.89, 30 s 1.96"

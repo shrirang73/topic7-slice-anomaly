@@ -1,0 +1,7 @@
+id,outcome,detail
+F1,holds,6 of 6 eligible cases; RA / bank 0.85-0.89
+F2,holds,"6 of 6 eligible cases; pair / bank 0.92-0.97, pair / per-slice 0.19-0.73"
+F3,fails,"2 of 3 eligible cases; RA / per-slice 1.71-12.63, pair / per-slice 1.08-1.56"
+F4,holds,"4 of 5 eligible cases; pair / per-slice 0.85-1.00, pair / bank 0.23-1.23"
+F5,untested,WF L12 (G 1.93): no prediction; WF L20 (G 1.60): no prediction
+F6,holds,"the pair's ARL: WF L16 576, RR L16 1500"

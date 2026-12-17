@@ -1,0 +1,9 @@
+id,held,result,confidence,prediction
+C1,True,offered_bytes: largest 0.002 vs surrogate p95 0.007 (pass); sinr_mean_db: largest 0.212 vs surrogate p95 0.304 (pass),high,"Traffic and channels are independent across slices, so their coherence is at the noise floor."
+C2,True,WF: smallest R2_DC 1.000 of 9; RRp: above the surrogates' p95 in 9 of 9,high,The PRBs are tied mechanically under WF and RRp.
+P1,True,delay: largest 0.059 vs surrogate p95 0.186 (pass); cross family: largest 0.099 vs surrogate p95 0.263 (pass); single values above their own p95: 2 of 18,high,With hard partitioning (RR) the slices' delays share no slow noise.
+P2,False,delay: largest 0.110 vs surrogate p95 0.182 (pass); cross family: largest 0.662 vs surrogate p95 0.245 (fail); single values above their own p95: 6 of 18,moderate-high,Sharing that follows only which slices are empty (RRp) does not couple the delays slowly.
+P3,True,URLLC 0.740 (p95 0.104); mMTC 0.775 (p95 0.102),moderate,A work-conserving scheduler couples the small slices' delays to eMBB when eMBB is busy but not saturated.
+P4,True,URLLC and mMTC at L24 and L32: largest 0.319 vs surrogate p95 0.403 (pass); values: L24 URLLC 0.253; L24 mMTC 0.319; L32 URLLC 0.262; L32 mMTC 0.244,moderate,"When eMBB saturates under WF, the small slices' delays decouple again."
+P5,True,L16 0.261 (p95 0.046); L24 0.150 (p95 0.070); L32 0.053 (p95 0.150),moderate,"Under WF, the PRBs the scheduler gives the other slices explain eMBB's delay mainly when eMBB is unsaturated."
+P6,False,"largest 0.775 (G_DC 4.44) at L16, WF, mMTC",moderate,"Without a slow driver common to the slices, the shared part stays modest even where it exists."

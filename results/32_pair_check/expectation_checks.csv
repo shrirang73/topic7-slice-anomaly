@@ -1,0 +1,6 @@
+id,as expected,detail
+E1,True,pair / RA 1.01-1.19; gain 5.8-33.5 in 12 cases
+E2,True,pair / per-slice 0.90-1.02
+E3,True,20 of 20 eligible cases; mean 13.0 s against 16.0 s
+E4,True,pair / per-slice 0.48-1.08 in 10 cases
+E5,True,found 25-38%
