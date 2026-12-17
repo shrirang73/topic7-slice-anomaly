@@ -6,3 +6,5 @@ results/** -text
 *.png binary
 *.pdf binary
 *.gz binary
+# Hashed by notebook 31 as it was then saved, with CRLF endings: keep its bytes exactly.
+src/slicead/py5che.py -text
