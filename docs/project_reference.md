@@ -21,13 +21,13 @@
 
 ## 1. The project at a glance
 
-- **Context:** an independent simulation study of real-time QoS deviation and anomaly detection across 5G network slices, started in October 2026 and intended as the basis of a research project.
+- **Context:** an independent simulation study of real-time QoS deviation and anomaly detection across 5G network slices, started in October 2026 and still in progress.
 - **Constraints:**
   - laptop only, no hardware (no SDR, no testbed), Windows 11, Python;
   - executability matters more than ambition.
 - **Goals:**
   1. an executable project;
-  2. a possible workshop or student-track paper (novelty must be checked, not assumed).
+  2. new findings about when joint monitoring of slices helps (novelty must be checked, not assumed).
 - **Working title:** *Quickest detection of QoS violations in 5G network slices with shared resources.*
 - **Core idea in one paragraph.**
   - Network slices (eMBB, URLLC, mMTC) are virtual lanes sharing one physical resource pool, which behaves like weighted fair queueing (generalised processor sharing).
@@ -289,7 +289,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 
 ### 15 – Bootstrap confidence intervals for the main results
 - **Method:** re-runs notebooks 10–12 and 14 with the same seeds, keeping every run (point estimates reproduce them exactly); 95% percentile bootstrap, 2000 resamples of the runs, paired across detectors.
-- **Default setting, s = 0.1 (Table 1 of the paper):**
+- **Default setting, s = 0.1:**
   - VAR bank 18.6× [13.8, 25.1], 20.3× [14.6, 27.0], 24.2× [18.1, 32.0];
   - Σ bank 3.5× [2.4, 5.5], 4.8× [3.1, 7.6], 18.9× [13.1, 27.7];
   - AR(p) per-slice 0.8–1.0× (intervals within 0.7–1.0).
@@ -535,7 +535,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
   - **Failed (B1):** in 5 of the 16 eligible 3-s cases the combined detector's mean delay is 1.51–2.77 times the faster part's (bound 1.4).
   - **Failed (B4):** where there is no coupling, against per-slice CUSUMs it reaches 0.36–1.04, only 3 of 6 within 0.8–1.25 (bank alone 0.22–0.95).
 - **Post hoc (not registered):** the cost is in the tail. Median delays rise by at most 25%, and 1–5 points fewer onsets are found within 100 s. A whitened step is large for 10–20 windows and then settles to a small shift that $k$ = 0.5 hardly sees. A threshold 10% higher (the union's price) lets a few more onsets slip past this burst; each is then found late or never. Example: RR 16 Mbit/s, 3-s URLLC shift, per-slice detector alone: the median goes from 12 to 15 windows, but the share found falls from 98% to 90% and the mean from 50 to 152 windows.
-- **Meaning:** the union is not the answer for a paper's recommended detector. Two candidates, tested in notebook 28: choose the detector from the fault-free $G_{\mathrm{DC}}$, known before deployment; or a per-slice part with a smaller $k$ that keeps tracking the settled shift.
+- **Meaning:** the union is not the answer for a recommended detector. Two candidates, tested in notebook 28: choose the detector from the fault-free $G_{\mathrm{DC}}$, known before deployment; or a per-slice part with a smaller $k$ that keeps tracking the settled shift.
 
 ### 27 – A corrected delay rule, tested on fresh Py5cheSim seeds (pre-registered)
 
@@ -650,7 +650,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
   - at the base size the forecast is off by up to about 3 times;
   - the ordinary URLLC–mMTC correlation makes the yes/no call equally well (5 of 6 each; it misses WF M14, the forecast misses WF L10).
 - **Post hoc, two RR rows are dominated by bad runs.** In RR L14 one run (seed 64) has an mMTC backlog that raises the mMTC threshold until most mMTC shifts are missed; without it the score is still 0.99. In RR M14 the doubled mMTC traffic overloads that slice in 5 of 24 runs, so the mMTC half of the score says nothing.
-- **Meaning:** do not claim that fault-free data forecast the gain. As registered, no further batch is run for this question before the paper.
+- **Meaning:** do not claim that fault-free data forecast the gain. As registered, no further batch is run for this question.
 
 ### 32 – The recommended pair in our simulator and on physical faults (exploratory)
 
@@ -702,7 +702,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 
 ---
 
-## 9. Current claim (what a paper could say, with caveats)
+## 9. Current claim, with caveats
 
 > Under shared-resource slicing, slice KPIs are only moderately correlated at any instant (R² ≈ 0.3–0.8 across settings) but strongly coherent at low frequency (R²_DC ≈ 0.93–0.98), because slices share slow noise from traffic bursts and capacity drift. For sustained faults local to one slice, a CUSUM that uses the other slices as a noise reference (a jointly whitened VAR bank, or a simple regression-adjusted chart) is 6–34× faster than per-slice CUSUM at the same false-alarm rate in every setting of our simulator with shared slow noise, and gives no gain where there is none. In an independent simulator (Py5cheSim) the gain is also clear for small shifts but falls to about 1.1–1.4 for shifts 2–2.5 times larger (notebook 31). The gain is predicted by the zero-frequency information rates converted into delays at the operating ARL. It grows with the false-alarm interval towards the ratio of rates, as confirmed by a pre-registered ARL sweep. Instantaneous-correlation reasoning underestimates it by about an order of magnitude.
 
@@ -785,7 +785,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 ## 11. What is not done yet (and next steps)
 
 **Not done:**
-- **A confirmed rule for when joint monitoring pays at new loads.** Two pre-registered attempts ended untested (notebook 30, F5; notebook 31, G1–G3). A third would need several settings already known to be coupled and to gain clearly, and screening of bad fault-free runs. It is not planned before the paper.
+- **A confirmed rule for when joint monitoring pays at new loads.** Two pre-registered attempts ended untested (notebook 30, F5; notebook 31, G1–G3). A third would need several settings already known to be coupled and to gain clearly, and screening of bad fault-free runs. It is not planned for now.
 - **Further ML baselines** (autoencoders, sequence models) at the same ARL. Isolation Forest (notebook 16) and the PCA subspace method (notebook 20) are done.
 - **A robust oracle for physical faults.** Notebook 28's matched-to-mean oracle breaks when a fault hits a few seeds hard; a per-seed or median-signature oracle is needed, pre-registered.
 - **Thresholds that carry over between seeds** (notebook 27, C4): calibration data that cover the seed-to-seed congestion regimes.
@@ -794,12 +794,11 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 - **Shared-fault detection,** which needs information that separates capacity from load.
 - **Shiryaev–Roberts, ARIMA/Kalman residuals and EVT-based tail monitoring** (only planned).
 
-**Next steps, roughly in order of value for a paper:**
+**Next steps, roughly in order of value:**
 1. **Finite-ARL analysis for practical, non-oracle detectors** (bank with a fixed reference and candidate search).
 2. **Further ML baselines** (autoencoders, sequence models) at the same ARL; Isolation Forest (notebook 16) and the PCA subspace method (notebook 20) are done.
 3. **Finish the prior-art check:** library databases, citation chasing and full-text reading (a claim-by-claim web search was done on Dec 13, 2026; Section 8). The multiple-stream and regression-adjusted baselines are done (notebook 29), and the regression-adjusted chart is confirmed on fresh seeds (notebook 30).
-4. **The paper draft** (Dec–Feb).
-5. **Validation beyond our simulator:** notebooks 22–24 show where slices share slow noise: none with hard partitioning, little with one shared scheduler and independent users, and a lot where a work-conserving scheduler passes on a busy, unsaturated slice's spare capacity. Still needed: real traces (physical faults in Py5cheSim: notebook 28).
+4. **Validation beyond our simulator:** notebooks 22–24 show where slices share slow noise: none with hard partitioning, little with one shared scheduler and independent users, and a lot where a work-conserving scheduler passes on a busy, unsaturated slice's spare capacity. Still needed: real traces (physical faults in Py5cheSim: notebook 28).
 
 *Done since the first version of this list:* the VAR bank inside the combined detector and the demo (notebook 14); a public GitHub repository.
 
