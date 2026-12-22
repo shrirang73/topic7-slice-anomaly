@@ -63,7 +63,7 @@ Averaging over $h$ gives $D_j$, since $\varepsilon = \mathrm{E}[m_2] / \mathrm{E
 
 Let $s_j = \kappa_j^2 \mathrm{LRV}(H) / D_j$ and $S = \sum_i s_i$.
 
-**Result.** The coupling $G_{\mathrm{DC}} = \Omega_{jj} (\Omega^{-1})_{jj} = 1/(1 - R^2_{\mathrm{DC}})$ is
+**Result.** The coupling $`G_{\mathrm{DC}} = \Omega_{jj} (\Omega^{-1})_{jj} = 1/(1 - R^2_{\mathrm{DC}})`$ is
 
 ```math
 G_{\mathrm{DC}} = \frac{(1 + s_j)(1 + S - s_j)}{1 + S} .
@@ -239,7 +239,7 @@ Regression adjustment (Hawkins, *Technometrics* 33(1), 1991) replaces $X_j$ by $
 \qquad s_i = \frac{\kappa_i^2\, \mathrm{LRV}(H)}{D_i}, \quad v_i = \frac{\kappa_i^2\, \mathrm{Var}(H)}{D_i} .
 ```
 
-**Derivation.** Write $r_j = b^\top X$ with $b_j = 1$. The fault shifts $r_j$ by $\Delta_j$, and the long-run variance of $r_j$ is $b^\top \Omega b$. By Section 6 its rate is $\Delta_j^2 / (2 b^\top \Omega b)$. Minimising $b^\top \Omega b$ subject to $b_j = 1$ gives column $j$ of $\Omega^{-1}$ divided by $(\Omega^{-1})_{jj}$, and the minimum $1 / (\Omega^{-1})_{jj}$. The rate is then $\frac{1}{2} \Delta_j^2 (\Omega^{-1})_{jj}$, the joint rate. The minimiser is unique, so every other choice has a lower rate.
+**Derivation.** Write $r_j = b^\top X$ with $b_j = 1$. The fault shifts $r_j$ by $\Delta_j$, and the long-run variance of $r_j$ is $b^\top \Omega b$. By Section 6 its rate is $\Delta_j^2 / (2 b^\top \Omega b)$. Minimising $b^\top \Omega b$ subject to $b_j = 1$ gives column $j$ of $\Omega^{-1}$ divided by $`(\Omega^{-1})_{jj}`$, and the minimum $`1 / (\Omega^{-1})_{jj}`$. The rate is then $`\frac{1}{2} \Delta_j^2 (\Omega^{-1})_{jj}`$, the joint rate. The minimiser is unique, so every other choice has a lower rate.
 
 For the second part, measure both delays in units of their response: $X_j / \kappa_j = H + e_j / \kappa_j$, and likewise for $i$. The least-squares weight from single windows is, in these units,
 
