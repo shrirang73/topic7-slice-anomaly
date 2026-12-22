@@ -271,6 +271,30 @@ def test_matched_cusum_delay_agrees_with_siegmund_at_the_calibrated_threshold():
     assert theory.matched_cusum_delay(kl, arl) * kl == pytest.approx(np.log(arl * kl) - 1, rel=1e-6)
 
 
+def test_the_coupling_and_the_regression_share_match_matrix_algebra():
+    rng = np.random.default_rng(33)
+    for _ in range(200):
+        kappa, D, (var, extra) = np.exp(rng.normal(size=2)), np.exp(rng.normal(size=2)), np.exp(rng.normal(size=2))
+        lrv = var + extra
+        same, slow = (x * np.outer(kappa, kappa) + np.diag(D) for x in (var, lrv))
+        s, v = kappa**2 * lrv / D, kappa**2 * var / D
+        assert np.diag(slow) * np.diag(np.linalg.inv(slow)) == pytest.approx(theory.gains_from_snr(s))
+        w = np.array([1.0, -same[0, 1] / same[1, 1]])                               # least-squares weight
+        direct = 1 / np.linalg.inv(slow)[0, 0] / (w @ slow @ w)
+        assert theory.regression_share(same, slow)[0] == pytest.approx(direct)
+        assert theory.one_factor_regression_share(s[0], s[1], v[1]) == pytest.approx(direct)
+
+
+def test_regression_keeps_everything_only_with_long_run_weights():
+    rng = np.random.default_rng(34)
+    A, B = rng.normal(size=(2, 4, 4))
+    slow, same = A @ A.T + np.eye(4), B @ B.T + np.eye(4)
+    assert theory.regression_share(slow, slow) == pytest.approx(np.ones(4))
+    assert np.all(theory.regression_share(same, slow) < 1)
+    assert np.all(theory.regression_share(np.eye(4), slow) == pytest.approx(         # no adjustment: 1 / G_DC
+        1 / (np.diag(slow) * np.diag(np.linalg.inv(slow)))))
+
+
 def test_finite_arl_gain_lies_below_the_rate_ratio_and_rises_with_the_arl():
     arls = np.geomspace(50, 1e12, 60)
     for kl1, kl2 in ((0.005, 0.1), (0.02, 0.5), (0.1, 0.12), (0.3, 3.0)):

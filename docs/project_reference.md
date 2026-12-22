@@ -40,6 +40,7 @@
   - Instantaneous correlation, the usual way to reason about coupling, underestimates this by about an order of magnitude.
   - The size of the gain is predicted by detection theory: zero-frequency information rates converted into delays at the operating false-alarm rate.
   - A pre-registered experiment confirmed that the gain grows with the false-alarm interval as predicted.
+  - A simpler detector does the same: the *pair*, Hawkins' regression adjustment combined with per-slice CUSUMs, is 5.8–34× faster in the same cases (notebook 32) and 7.6–27× on new seeds (notebook 33).
   - Independent checks (notebooks 22–24) show that this needs a slow driver common to the slices.
     - With hard partitioning the slices share no slow noise.
     - With one shared scheduler and users that fade independently, they share little.
@@ -93,7 +94,7 @@
   - a step shift $\mu$ appears in the innovations as $A(1)\mu$, with $A(1) = I - \sum_\ell A_\ell$;
   - since $\Sigma_{LR} = A(1)^{-1}\Sigma_e A(1)^{-\top}$, a CUSUM on the innovations has the same long-run rate as the $\Sigma_{LR}$ matched filter, with white increments;
   - per-slice whitening, however rich, cannot change a single stream's long-run rate $\mu_j^2/\Sigma_{LR,jj}$ (invariance under invertible filtering). Only the other slices can remove shared slow noise.
-- **Proved and checked numerically** (`slicead.theory`, `tests/test_theory.py`):
+- **Proved and checked numerically** (`slicead.theory`, `tests/test_theory.py`; full derivations in [theory.md](theory.md)):
   - for a Gaussian linear process, a sustained shift $d$ carries $\tfrac12 d^\top\Sigma_{LR}^{-1}d$ of information per window. For a VAR this holds exactly for every window after the first $p$. One stream alone carries $d_j^2/(2\Sigma_{LR,jj})$;
   - their ratio, $G_{\mathrm{DC}}$, is at least 1, with equality only for a fault that moves the slices the way their shared slow noise does;
   - with Siegmund's approximation, the finite-ARL gain $G_{\mathrm{fin}}$ lies strictly between 1 and $G_{\mathrm{DC}}$, rises with the ARL, and approaches $G_{\mathrm{DC}}$ only logarithmically: each predicted delay is about $(\log(\mathrm{ARL}\cdot\mathrm{KL}) - 1)/\mathrm{KL}$;
@@ -660,6 +661,23 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 - **Physical faults (Py5cheSim):** 0.48–1.08 times per-slice's delay; no clear gain or loss.
 - **Post hoc correction:** at an ARL of 100 s the detectors alarm within 100 s in 25–31% of the *fault-free* runs (28–40% over all starting points). So the 19–44% "found" at SINR −0.5 and −1 dB (nb 28, 29) is the false-alarm level: the practical detectors do no better than chance there. Low "found" shares elsewhere must be read against this level too.
 
+### 33 – What a simple regression keeps, and a repeat on new seeds (exploratory)
+
+- **Why:** RA uses the other slices in the same window only, yet it does about as well as the VAR bank (nb 29–32). And the gains of nb 32 rested on one set of seeds. Nothing was registered in advance.
+- **Share of the joint rate that RA keeps** (formula: [theory.md](theory.md), Section 8; 16 new fault-free runs of 600 s, averaging over 20 s, two small slices observed):
+
+  | setting | G_DC predicted / measured | fault in URLLC, predicted / measured | fault in mMTC, predicted / measured |
+  |---|---|---|---|
+  | default | 30.2 / 32.6 | 98 / 95% | 62 / 60% |
+  | high load | 25.3 / 22.9 | 97 / 93% | 46 / 51% |
+  | new mix | 63.1 / 58.5 | 98 / 96% | 53 / 57% |
+  | light load | 20.9 / 20.8 | 100 / 98% | 84 / 84% |
+
+  The reference for a fault in URLLC is mMTC, which has many packets and shows the common factor clearly in one window. In the other direction the weight is too small and part of the drift stays. RA's rate is still at least 11 times the single slice's.
+- **New seeds, nb 32's protocol:** the pair is 7.6–27 times faster than per-slice CUSUMs in the 12 coupled cases (nb 32: 5.8–34).
+- **Sensitivity to the CUSUM reference:** 4.9–12 times for k = 0.25 and 6.3–56 times for k = 1, both detectors with the same k.
+- **Tuned baseline** (for each case the best of six per-slice detectors in hindsight: AR(1) or AR(p), k = 0.25, 0.5 or 1): the pair with k = 0.5 is still 5.9–18 times faster. In the control setting the tuned baseline takes 0.71–1.15 times the pair's delay.
+
 ---
 
 ## 7. Corrections made along the way (do not repeat the old claims)
@@ -704,7 +722,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
 
 ## 9. Current claim, with caveats
 
-> Under shared-resource slicing, slice KPIs are only moderately correlated at any instant (R² ≈ 0.3–0.8 across settings) but strongly coherent at low frequency (R²_DC ≈ 0.93–0.98), because slices share slow noise from traffic bursts and capacity drift. For sustained faults local to one slice, a CUSUM that uses the other slices as a noise reference (a jointly whitened VAR bank, or a simple regression-adjusted chart) is 6–34× faster than per-slice CUSUM at the same false-alarm rate in every setting of our simulator with shared slow noise, and gives no gain where there is none. In an independent simulator (Py5cheSim) the gain is also clear for small shifts but falls to about 1.1–1.4 for shifts 2–2.5 times larger (notebook 31). The gain is predicted by the zero-frequency information rates converted into delays at the operating ARL. It grows with the false-alarm interval towards the ratio of rates, as confirmed by a pre-registered ARL sweep. Instantaneous-correlation reasoning underestimates it by about an order of magnitude.
+> Under shared-resource slicing, slice KPIs are only moderately correlated at any instant (R² ≈ 0.3–0.8 across settings) but strongly coherent at low frequency (R²_DC ≈ 0.93–0.98), because slices share slow noise from traffic bursts and capacity drift. For sustained faults local to one slice, a CUSUM that uses the other slices as a noise reference (a jointly whitened VAR bank, or a simple regression-adjusted chart) is 6–34× faster than per-slice CUSUM at the same false-alarm rate in every setting of our simulator with shared slow noise (7.6–27× for the pair on new seeds, notebook 33), and gives no gain where there is none. In an independent simulator (Py5cheSim) the gain is also clear for small shifts but falls to about 1.1–1.4 for shifts 2–2.5 times larger (notebook 31). The gain is predicted by the zero-frequency information rates converted into delays at the operating ARL. It grows with the false-alarm interval towards the ratio of rates, as confirmed by a pre-registered ARL sweep. Instantaneous-correlation reasoning underestimates it by about an order of magnitude.
 
 **Caveats:**
 - simulation with illustrative parameters. Three independent checks bound where the shared slow noise exists:
@@ -746,12 +764,13 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
                           adjusted.py: the two shared-noise charts of notebook 29 (with detectors/adjusted.py)
                           confirm.py: the RA + per-slice pair and notebook 30's comparison
                           forecast.py: forecast of the joint gain from fault-free runs, and notebook 31's batch
-  src/slicead/theory.py   closed-form coupling theory (notebook 19) and the finite-ARL rule
+                          replication.py: share of the rate kept by regression, and the repeat on new seeds (notebook 33)
+  src/slicead/theory.py   closed-form coupling theory (notebook 19), the finite-ARL rule and the regression share (derivations: docs/theory.md)
   src/slicead/py5che.py   water-filling scheduler, fault injection, logging and batch runner for Py5cheSim (notebooks 24, 28)
-  notebooks/          01-32 (Section 6)
+  notebooks/          01-33 (Section 6)
   data/external/      external datasets and Py5cheSim, fetched separately (not committed; README, "External data")
   demo/               Streamlit app, prepare.py, calibration.json
-  tests/              pytest suite (689 tests; 564 in test_py5che.py, mostly randomised checks of the water-filling)
+  tests/              pytest suite (691 tests; 564 in test_py5che.py, mostly randomised checks of the water-filling)
   report/             figures/ and tables/ written by the notebooks (created on first run; not committed)
   results/            notebook outputs (gitignored)
   ```
@@ -778,6 +797,7 @@ All notebooks are in `notebooks/`. Each exports its figures, tables and key numb
   - notebooks 27-28 need 192 Py5cheSim runs first (`python -m slicead.py5che configs/py5che_faults.yaml`): about 11 h on six processes. Notebook 27 then takes about 4 min, notebook 28 about 5 min and notebook 29 about 15 min the first time; both cache their delays in `computed/`.
   - notebook 30 needs 64 Py5cheSim runs first (`python -m slicead.py5che configs/py5che_confirm.yaml`): about 5 h on six processes. The notebook then takes about 4 min, less once its delays are cached.
   - notebook 31 needs 144 Py5cheSim runs first (`python -m slicead.eval.forecast configs/py5che_forecast.yaml data/external/py5chesim results/31_coupling_forecast 6`): about 9–10 h of computing on six processes. The notebook then takes a few minutes.
+  - notebook 33 took about 11 min on five processes, with other jobs running; it needs notebook 32's `own_cases.csv`.
   - Keep the laptop awake: a sleep killed one run.
 
 ---

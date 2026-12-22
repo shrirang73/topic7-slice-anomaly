@@ -7,19 +7,15 @@
 - coupled detectors: a shape-agnostic bank of multivariate CUSUMs, MEWMA, banks on long-run covariance and on VAR-whitened streams;
 - a combined detector.
 
-**Main finding so far.**
-- Slices share slow, low-frequency noise, from traffic bursts and capacity drift.
-- A coupled detector on jointly whitened latencies is **6–33× faster** than per-slice CUSUM on small slice-local faults, in every simulated setting with shared slow noise. It gives no gain where there is none.
-- The size of the gain is predicted by the zero-frequency information rates converted into delays at the operating false-alarm rate.
-- Independent checks (notebooks 22–24) show when slices share slow noise at all:
-  - with hard partitioning, they share none;
-  - with one shared scheduler and users that fade independently, they share little;
-  - where a work-conserving scheduler passes a busy but unsaturated slice's spare capacity to the others, they share a lot. In Py5cheSim, G_DC (the gain's limit for long delays) is 4–5, against 15–24 in our simulator with the same estimator.
+**Main findings so far.**
+- **Why slices are coupled.** Behind a scheduler that passes on spare capacity (a work-conserving scheduler), the delays of small slices follow one slow common factor, the state of the scheduler, plus noise of their own. This slow noise hides small lasting faults from any detector that watches one slice. The other slices reveal it.
+- **How much joint monitoring gains.** The gain for a fault in one slice is set by the slow part of the noise. Its limit at rare false alarms, G_DC, can be computed from the configuration without simulating: on 8 new settings the prediction is 0.89–1.16 times the simulated value.
+- **A simple chart is enough.** Hawkins' regression adjustment, combined with per-slice CUSUMs (the *pair*), finds small faults in one slice **5.8–34× faster** than per-slice CUSUMs in every coupled setting of our simulator (7.6–27× on new seeds), and costs little where nothing is shared.
+- **An independent simulator (Py5cheSim).** With a work-conserving split, the pair is up to about 11× faster for the smallest shifts in one slice and 1.2–1.6× faster for larger ones. With a fixed split there is no coupling and next to no gain.
+- **Where it does not help.** Faults that hit all slices, and physical faults inside the simulated cell (no clear gain). Public data whose slices do not pass on spare capacity, or whose users fade independently, show little or no coupling (notebooks 22 and 23).
+- Everything here is simulation or emulation with illustrative parameters, not a measurement on a real network.
 
-  So the gain needs a slow driver common to the slices.
-- Everything here is simulation with illustrative parameters.
-
-Everything runs on an ordinary laptop: no hardware, CPU only. A detailed, self-contained description of the project, its maths and every result is in [docs/project_reference.md](docs/project_reference.md).
+Everything runs on an ordinary laptop: no hardware, CPU only. A detailed, self-contained description of the project and every result is in [docs/project_reference.md](docs/project_reference.md). The full derivations are in [docs/theory.md](docs/theory.md).
 
 | Notebook | What it shows |
 |---|---|
@@ -55,6 +51,7 @@ Everything runs on an ordinary laptop: no hardware, CPU only. A detailed, self-c
 | `notebooks/30_ra_confirmation.ipynb` | Does the regression-adjusted chart (RA), alone and paired with per-slice CUSUMs, hold up on runs nobody had looked at? 64 fresh fault-free Py5cheSim runs (seeds 26–41; WF and RR at 16 Mbit/s, and WF at two new loads, 12 and 20 Mbit/s) with known shifts added. Pre-registered before the runs existed; of 6 predictions 4 hold, 1 fails and 1 could not be tested. Where slices share slow noise, RA takes 0.85–0.89 and the pair 0.92–0.97 times the VAR bank's delay; under RR the pair takes 0.85–1.00 times per-slice's. The failed one: for a small fault that looks like the shared noise the pair still takes 1.56 times per-slice's delay (limit 1.35; RA alone 12.6). The untested one was the main question, whether fault-free G_DC tells you at new loads if joint monitoring pays: both new loads fell in the band where nothing was predicted. Joint monitoring did pay there (3.9–10.9× at the smallest shift), but that is an observation, not a confirmation. G_DC itself is uncertain by a factor of 2 or more from 16 runs of 450 s |
 | `notebooks/31_gain_forecast.ipynb` | Can runs without any fault forecast when joint monitoring pays, and by how much? 144 fresh fault-free Py5cheSim runs (seeds 42–65) in six new settings: forecast the gain from half of the runs, save it before the other half is simulated, then measure it there. **The main question stays untested:** the registered rule needed at least two settings forecast to pay and got one. The one prediction that could be judged holds, on one pair: with identical traffic at 14 Mbit/s, joint monitoring is 1.35× faster under WF and gains nothing under RR (0.99). As observations only: at the larger shifts all six forecasts were within 10% of the measured gain, but five of the six gains are small (below 1.2), and the one wrong yes/no call was a coupled setting (WF at 10 Mbit/s: forecast 1.08, measured 1.19). The ordinary correlation between URLLC and mMTC made the yes/no call just as often |
 | `notebooks/32_pair_check.ipynb` | The recommended pair (RA + per-slice) where it had not been run: our own simulator and the physical faults of notebook 28. Exploratory, on known runs; expectations saved first. It is 5.8–34× faster than per-slice CUSUMs in the 12 coupled cases, costs little without shared noise (0.90–1.02× their delay), and neither gains nor loses clearly on physical faults. Post hoc: SINR losses of 0.5–1 dB raise no more alarms than chance: fault-free runs trigger about as many |
+| `notebooks/33_regression_share.ipynb` | Why a simple regression is enough, and a repeat on new seeds. A formula gives the share of the joint information rate that regression adjustment keeps when its weights come from single windows: 93–98% for faults in URLLC (predicted 97–100%) and 51–84% for faults in mMTC (predicted 46–84%). On new seeds, the pair is 7.6–27× faster than per-slice CUSUMs in the 12 coupled cases. Against the best of six per-slice detectors, chosen in hindsight for each case, it is still 5.9–18× faster. Exploratory. |
 
 ## Demo
 
@@ -147,11 +144,11 @@ A caution for delay studies with Py5cheSim: each user moves new packets to its r
 ```
 configs/        simulator scenarios (sim_*.yaml), fault scenarios (faults.yaml) and the Py5cheSim design (py5che_coherence.yaml)
 src/slicead/    the package: sim/ (simulator, faults), detectors/ (online detectors, stream models), eval/ (calibration, delays), theory.py (closed-form coupling theory, finite-ARL rule, projection bound), py5che.py (experiments on Py5cheSim)
-notebooks/      01-32, one experiment each (table above)
+notebooks/      01-33, one experiment each (table above)
 data/           external datasets (not committed; see External data)
 demo/           Streamlit app, calibration script and calibration.json
 tests/          pytest suite
-docs/           project_reference.md
+docs/           project_reference.md (every result), theory.md (derivations)
 results/        generated outputs (not committed, except the registered predictions, their outcomes and the design notes they hash)
 report/         figures/ and tables/ written by the notebooks (not committed; created when a notebook runs)
 ```

@@ -175,6 +175,23 @@ def gains_from_snr(s):
     return (1 + s) * (1 + S - s) / (1 + S)
 
 
+def regression_share(same_window, long_run):
+    """Share of the joint information rate that regression adjustment keeps for a fault in one stream alone, for
+    each stream. The weights come from the covariance of single windows (same_window), the noise that counts for a
+    lasting fault is the long-run covariance (docs/theory.md, Section 8)."""
+    C, O = np.asarray(same_window, float), np.asarray(long_run, float)
+    Q = np.linalg.inv(C)
+    B = Q / np.diag(Q)                                      # column j: 1 for stream j, minus the weights of the others
+    return 1 / np.diag(np.linalg.inv(O)) / np.einsum("ij,ik,kj->j", B, O, B)
+
+
+def one_factor_regression_share(s_j, s_i, v_i):
+    """regression_share in closed form for stream j with one reference stream i, when both read one common factor H:
+    s = kappa^2 LRV(H) / D and v = kappa^2 Var(H) / D, with D the stream's own noise."""
+    a = v_i / (1 + v_i)
+    return (1 + s_j / (1 + s_i)) / (1 + s_j * ((1 - a) ** 2 + a**2 / s_i))
+
+
 def coupling_gain(cfg, observers=("URLLC", "mMTC"), L=None, within=True, backlog=True):
     """Coupling gain of each light slice in `observers`, from the configuration alone.
 
